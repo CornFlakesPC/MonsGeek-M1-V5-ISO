@@ -4,6 +4,7 @@
 #pragma once
 
 #include "quantum.h"
+
 // RGB indicator functions for visual feedback
 void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
 void rgb_matrix_hs_set_remain_time(uint8_t index, uint8_t remain_time);

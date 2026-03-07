@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
+#include "eeprom.h"
 #include "m1_v5_uk.h"
+#include "rgb_record/rgb_record.h"
 #include "wls/wls.h"
 
 #ifdef WIRELESS_ENABLE
@@ -479,205 +481,6 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             return false;
         } break;
 
-                    return false;
-                }
-                rgb_blink_dir();
-            }
-        } break;
-        case RGB_VAI: {
-            if (record->event.pressed) {
-                rgb_matrix_enable();
-                gpio_write_pin_high(LED_POWER_EN_PIN);
-                if (rgb_matrix_get_val() != RGB_MATRIX_MAXIMUM_BRIGHTNESS) rgb_blink_dir();
-            }
-        } break;
-        case RGB_VAD: {
-            if (record->event.pressed) {
-                if (rgb_matrix_get_val() <= RGB_MATRIX_VAL_STEP) {
-                    gpio_write_pin_low(LED_POWER_EN_PIN);
-                    for (uint8_t i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
-                        rgb_matrix_set_color(i, 0, 0, 0);
-                    }
-                }
-                if (rgb_matrix_get_val() != 0) rgb_blink_dir();
-            }
-        } break;
-        case RGB_SAI: {
-            if (record->event.pressed) {
-                uint8_t index;
-                index = record_color_hsv(true);
-                if ((index != 0xFF)) {
-                    rgb_blink_dir();
-                }
-
-            }
-            return false;
-        } break;
-        case RGB_SAD: {
-            if (record->event.pressed) {
-                uint8_t index;
-                index = record_color_hsv(false);
-                if (index != 0xFF) {
-                    rgb_blink_dir();
-                }
-            }
-            return false;
-        } break;
-        case TO(_BL): {
-            if (record->event.pressed) {
-                rgb_matrix_hs_set_remain_time(HS_RGB_BLINK_INDEX_MAC, 0);
-                rgb_matrix_hs_indicator_set(HS_RGB_BLINK_INDEX_WIN, (RGB){RGB_WHITE}, 250, 3);
-                if (keymap_is_mac_system()) {
-                    set_single_persistent_default_layer(_BL);
-                    layer_move(0);
-                }
-            }
-
-            return false;
-        } break;
-        case TO(_MBL): {
-            if (record->event.pressed) {
-                rgb_matrix_hs_set_remain_time(HS_RGB_BLINK_INDEX_WIN, 0);
-                rgb_matrix_hs_indicator_set(HS_RGB_BLINK_INDEX_MAC, (RGB){RGB_WHITE}, 250, 3);
-                if (!keymap_is_mac_system()) {
-                    set_single_persistent_default_layer(_MBL);
-                    layer_move(0);
-                }
-            }
-
-            return false;
-        } break;
-        case RP_P0: {
-            if (record->event.pressed) {
-                confinfo.record_channel = 0;
-                rgbrec_read_current_channel(confinfo.record_channel);
-                rgbrec_end(confinfo.record_channel);
-                eeconfig_confinfo_update(confinfo.raw);
-                rgbrec_show(confinfo.record_channel);
-                dprintf("confinfo.record_last_mode = %d\r\n", confinfo.record_last_mode);
-            }
-
-            return false;
-        } break;
-        case RP_P1: {
-            if (record->event.pressed) {
-                confinfo.record_channel = 1;
-                rgbrec_read_current_channel(confinfo.record_channel);
-                rgbrec_end(confinfo.record_channel);
-                eeconfig_confinfo_update(confinfo.raw);
-                rgbrec_show(confinfo.record_channel);
-            }
-
-            return false;
-        } break;
-        case RP_P2: {
-            if (record->event.pressed) {
-                confinfo.record_channel = 2;
-                rgbrec_read_current_channel(confinfo.record_channel);
-                rgbrec_end(confinfo.record_channel);
-                eeconfig_confinfo_update(confinfo.raw);
-                rgbrec_show(confinfo.record_channel);
-            }
-
-            return false;
-        } break;
-        case RP_END: {
-            if (record->event.pressed) {
-                if (rgb_matrix_get_mode() != RGB_MATRIX_CUSTOM_RGBR_PLAY) {
-
-                    return false;
-                }
-                if (!rgbrec_is_started()) {
-                    rgbrec_start(confinfo.record_channel);
-                    no_record_fg = false;
-                    rec_time     = timer_read32();
-                    rgbrec_set_close_all(HSV_BLACK);
-                } else {
-                    rec_time = 0;
-                    rgbrec_end(confinfo.record_channel);
-                }
-                dprintf("confinfo.record_last_mode = %d\r\n", confinfo.record_last_mode);
-            }
-
-            return false;
-        } break;
-        /* MODE+ / MODE-: cycle through the curated mode list.
-         * Both keycodes share the same logic: if currently in the custom
-         * recording playback mode (RGBR_PLAY), exit back to a normal mode
-         * first. Otherwise, advance/reverse through rgbmatrix_buff[]. */
-        case RGB_MOD:
-        case RGB_RMOD: {
-            if (record->event.pressed) {
-                rgb_blink_dir();
-                if (rgb_matrix_get_mode() == RGB_MATRIX_CUSTOM_RGBR_PLAY) {
-                    if (rgbrec_is_started()) {
-                        rgbrec_read_current_channel(confinfo.record_channel);
-                        rgbrec_end(confinfo.record_channel);
-                        no_record_fg = false;
-                    }
-                    if (confinfo.record_last_mode != 0xFF)
-                        rgb_matrix_mode(confinfo.record_last_mode);
-                    else
-                        rgb_matrix_mode(RGB_MATRIX_DEFAULT_MODE);
-                    eeconfig_confinfo_update(confinfo.raw);
-                    dprintf("confinfo.record_last_mode = %d\r\n", confinfo.record_last_mode);
-                    start_hsv = rgb_matrix_get_hsv();
-                    return false;
-                }
-                if (keycode == RGB_MOD) {
-                    record_rgbmatrix_increase(&(confinfo.record_last_mode));
-                } else {
-                    record_rgbmatrix_decrease(&(confinfo.record_last_mode));
-                }
-                eeconfig_confinfo_update(confinfo.raw);
-                start_hsv = rgb_matrix_get_hsv();
-            }
-
-            return false;
-        } break;
-        /* HUE+ / HUE-: cycle through the 9-hue palette.
-         * Delegates to record_color_hue() which also applies matching
-         * hardware-corrected saturation from rgb_sats[][]. */
-        case RGB_HUI: {
-            if (record->event.pressed) {
-                record_color_hue(true);
-                rgb_blink_dir();
-            }
-            return false;
-        } break;
-        case RGB_HUD: {
-            if (record->event.pressed) {
-                record_color_hue(false);
-                rgb_blink_dir();
-            }
-            return false;
-        } break;
-        case KC_LCMD: {
-            if (keymap_is_mac_system()) {
-                if (keymap_config.no_gui && !rgbrec_is_started()) {
-                    if (record->event.pressed) {
-                        register_code16(KC_LCMD);
-                    } else {
-                        unregister_code16(KC_LCMD);
-                    }
-                }
-            }
-
-            return true;
-        } break;
-        case KC_RCMD: {
-            if (keymap_is_mac_system()) {
-                if (keymap_config.no_gui && !rgbrec_is_started()) {
-                    if (record->event.pressed) {
-                        register_code16(KC_RCMD);
-                    } else {
-                        unregister_code16(KC_RCMD);
-                    }
-                }
-            }
-
-            return true;
-        } break;
         case HS_BATQ: {
             rk_bat_req_flag = (confinfo.devs != DEVS_USB) && record->event.pressed;
             return false;
@@ -1014,16 +817,7 @@ void hs_reset_settings(void) {
     rgblight_enable();
 #endif
 
-    confinfo.raw = eeconfig_read_keymap();
-
-#if defined(NKRO_ENABLE) && defined(FORCE_NKRO)
-    keymap_config.nkro = 0;
-    eeconfig_update_keymap(keymap_config.raw);
-#endif
-
-    // #if defined(WIRELESS_ENABLE)
-    //     wireless_devs_change(wireless_get_current_devs(), DEVS_USB, false);
-    // #endif
+    eeconfig_read_keymap(&keymap_config);
 
     if (hs_reset_settings_user() != true) {
 

@@ -8,6 +8,11 @@
     },
     "debounce": 5,
     "diode_direction": "ROW2COL",
+    "host": {
+        "default": {
+            "nkro": true
+        }
+    },
     "dynamic_keymap": {
         "layer_count": 5
     },
@@ -230,9 +235,7 @@
     "url": "",
     "usb": {
         "device_version": "0.3.0",
-        "force_nkro": true,
         "pid": "0xE4C2",
-        "suspend_wakeup_delay": 1000,
         "vid": "0x342D"
     },
     "ws2812": {
