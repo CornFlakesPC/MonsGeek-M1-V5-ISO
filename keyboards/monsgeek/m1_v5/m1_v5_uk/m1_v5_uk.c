@@ -39,6 +39,7 @@ hs_rgb_indicator_t hs_rgb_bat[HS_RGB_BAT_COUNT];
 __attribute__((weak)) bool hs_reset_settings_user(void);
 
 uint32_t post_init_timer       = 0x00;
+bool     wireless_ready        = false;
 bool     inqbat_flag           = false;
 bool     mac_status            = false;
 bool     charging_state        = false;
@@ -134,6 +135,7 @@ void keyboard_post_init_kb(void) {
 
 #ifdef WIRELESS_ENABLE
     wireless_init();
+    wireless_ready = true;
     /* If USB cable is physically connected at boot, force USB mode regardless
      * of the stored wireless device setting. This prevents stale EEPROM data
      * (or a previous wireless session) from killing USB during enumeration. */
@@ -494,6 +496,11 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 
 void matrix_scan_kb(void) {
 #ifdef WIRELESS_ENABLE
+    /* Guard: matrix_scan_kb() can be called before keyboard_post_init_kb() (e.g. by
+     * bootmagic, required by VIA). The wireless/smsg subsystem isn't initialised at
+     * that point, so skip all wireless work until post-init has run. */
+    if (!wireless_ready) return;
+
     static uint32_t hs_current_time = 0;
     uint8_t hs_now_mode;
 
