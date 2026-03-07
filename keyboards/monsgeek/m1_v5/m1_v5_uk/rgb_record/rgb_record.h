@@ -22,9 +22,7 @@
 
 #include <math.h>
 #include "color.h"
-#include "eeprom.h"
 #include "quantum.h"
-#include "wireless.h"
 
 #define HS_GET_H(value) ((uint8_t)(value >> 8))
 #define HS_GET_S(value) ((uint8_t)(value & 0xFF))
@@ -67,7 +65,7 @@ bool rgbrec_start(uint8_t channel);
 bool rgbrec_show(uint8_t channel);
 void rgbrec_init(uint8_t channel);
 bool rgbrec_is_started(void);
-void eeconfig_init_user_datablock(void);
+void eeconfig_init_kb_datablock(void);
 bool rgbrec_register_record(uint16_t keycode, keyrecord_t *record);
 
 /* --- Mode cycling ------------------------------------------------------- */

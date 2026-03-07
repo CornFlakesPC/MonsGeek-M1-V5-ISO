@@ -97,20 +97,20 @@
 /* rgb_record */
 #define ENABLE_RGB_MATRIX_RGBR_PLAY
 #define RGBREC_CHANNEL_NUM         4
-/* EEPROM user datablock layout (see eeconfig_confinfo_default()):
- *   confinfo.raw                   – 4 bytes (flags, channel, last_mode, etc.)
- *   [4 + 16 reserved]              – original confinfo area (kept for alignment)
- *   [+4] sat_index                 – 1 byte: current saturation step index
- *   [+5] hue_index                 – 1 byte: current hue palette index
- *   remaining bytes reserved for future use
- * Total confinfo block: 4 + 16 + 16 = 36 bytes.
- * Increased from 4 + 16 to accommodate the new hue/sat index storage. */
-#define EECONFIG_CONFINFO_USE_SIZE (4 + 16 + 16)
-#define EECONFIG_RGBREC_USE_SIZE   (RGBREC_CHANNEL_NUM * MATRIX_ROWS * MATRIX_COLS * 2)
-#define EECONFIG_USER_DATA_SIZE    (EECONFIG_RGBREC_USE_SIZE + EECONFIG_CONFINFO_USE_SIZE)
+/* EEPROM KB datablock layout (eeconfig_*_kb_datablock):
+ *   [0 .. RGBREC-1]            rgbrec channel data (720 bytes)
+ *   [CONFINFO + 0 .. +3]       confinfo.raw (devs, last_btdevs)
+ *   [CONFINFO + 4]             sat_index
+ *   [CONFINFO + 5]             hue_index
+ *   [CONFINFO + 6 .. +35]      reserved
+ * Total: 720 + 36 = 756 bytes. */
+#define EECONFIG_CONFINFO_USE_SIZE  (4 + 16 + 16)
+#define EECONFIG_RGBREC_USE_SIZE    (RGBREC_CHANNEL_NUM * MATRIX_ROWS * MATRIX_COLS * 2)
+#define EECONFIG_KB_DATA_SIZE       (EECONFIG_RGBREC_USE_SIZE + EECONFIG_CONFINFO_USE_SIZE)
 
-/* User datablock layout offsets (used with eeconfig_read/update_user_datablock) */
+/* KB datablock offsets */
 #define RGBREC_DATABLOCK_OFFSET     0
 #define CONFINFO_DATABLOCK_OFFSET   EECONFIG_RGBREC_USE_SIZE
+#define CONFINFO_RAW_DATABLOCK_OFFSET CONFINFO_DATABLOCK_OFFSET
 #define SAT_INDEX_DATABLOCK_OFFSET  (CONFINFO_DATABLOCK_OFFSET + 4)
 #define HUE_INDEX_DATABLOCK_OFFSET  (CONFINFO_DATABLOCK_OFFSET + 5)

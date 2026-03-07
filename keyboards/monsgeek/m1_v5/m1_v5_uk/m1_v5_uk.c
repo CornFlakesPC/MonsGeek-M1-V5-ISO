@@ -54,11 +54,13 @@ uint8_t  buff[]                = {14, 8, 2, 1, 1, 1, 1, 1, 1, 1, 0};
 static uint32_t ee_clr_timer = 0;
 
 void eeconfig_confinfo_update(uint32_t raw) {
-    eeconfig_update_kb(raw);
+    eeconfig_update_kb_datablock(&raw, CONFINFO_RAW_DATABLOCK_OFFSET, sizeof(raw));
 }
 
 uint32_t eeconfig_confinfo_read(void) {
-    return eeconfig_read_kb();
+    uint32_t raw = 0;
+    eeconfig_read_kb_datablock(&raw, CONFINFO_RAW_DATABLOCK_OFFSET, sizeof(raw));
+    return raw;
 }
 
 void eeconfig_confinfo_default(void) {
@@ -72,8 +74,8 @@ void eeconfig_confinfo_default(void) {
     {
         uint8_t hue_idx = find_hue_index(RGB_MATRIX_DEFAULT_HUE);
         uint8_t sat_idx = find_sat_index(hue_idx, RGB_MATRIX_DEFAULT_SAT);
-        eeconfig_update_user_datablock(&sat_idx, SAT_INDEX_DATABLOCK_OFFSET, 1);
-        eeconfig_update_user_datablock(&hue_idx, HUE_INDEX_DATABLOCK_OFFSET, 1);
+        eeconfig_update_kb_datablock(&sat_idx, SAT_INDEX_DATABLOCK_OFFSET, 1);
+        eeconfig_update_kb_datablock(&hue_idx, HUE_INDEX_DATABLOCK_OFFSET, 1);
     }
 #endif
 

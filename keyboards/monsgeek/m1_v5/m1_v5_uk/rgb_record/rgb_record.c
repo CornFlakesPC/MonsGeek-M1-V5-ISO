@@ -189,7 +189,7 @@ void rgbrec_update_current_channel(uint8_t channel) {
         return;
     }
 
-    eeconfig_update_user_datablock(rgbrec_buffer, RGBREC_DATABLOCK_OFFSET + (channel * sizeof(rgbrec_buffer)), sizeof(rgbrec_buffer));
+    eeconfig_update_kb_datablock(rgbrec_buffer, RGBREC_DATABLOCK_OFFSET + (channel * sizeof(rgbrec_buffer)), sizeof(rgbrec_buffer));
 }
 
 bool rgbrec_end(uint8_t channel) {
@@ -246,7 +246,7 @@ void rgbrec_read_current_channel(uint8_t channel) {
         return;
     }
 
-    eeconfig_read_user_datablock(rgbrec_buffer, RGBREC_DATABLOCK_OFFSET + (channel * sizeof(rgbrec_buffer)), sizeof(rgbrec_buffer));
+    eeconfig_read_kb_datablock(rgbrec_buffer, RGBREC_DATABLOCK_OFFSET + (channel * sizeof(rgbrec_buffer)), sizeof(rgbrec_buffer));
 }
 
 bool rgbrec_is_started(void) {
@@ -282,8 +282,8 @@ bool rgbrec_register_record(uint16_t keycode, keyrecord_t *record) {
     return false;
 }
 
-void eeconfig_init_user_datablock(void) {
-    eeconfig_update_user_datablock(rgbrec_default_effects, RGBREC_DATABLOCK_OFFSET, sizeof(rgbrec_default_effects));
+void eeconfig_init_kb_datablock(void) {
+    eeconfig_update_kb_datablock(rgbrec_default_effects, RGBREC_DATABLOCK_OFFSET, sizeof(rgbrec_default_effects));
 }
 
 uint8_t find_index(void) {
@@ -300,7 +300,7 @@ uint8_t find_index(void) {
  * Returns 0 if the stored value is out of range (e.g. blank EEPROM). */
 uint8_t record_color_read_data(void) {
     uint8_t hs_c;
-    eeconfig_read_user_datablock(&hs_c, SAT_INDEX_DATABLOCK_OFFSET, 1);
+    eeconfig_read_kb_datablock(&hs_c, SAT_INDEX_DATABLOCK_OFFSET, 1);
 
     if (hs_c >= RGB_SAT_MAX) {
         return 0;
@@ -362,7 +362,7 @@ uint8_t record_color_hsv(bool status) {
 
     rgb_matrix_sethsv(rgb_matrix_get_hsv().h, rgb_sats[rgb_hue_index][rgb_sat_index], rgb_matrix_get_val());
 
-    eeconfig_update_user_datablock(&rgb_sat_index, SAT_INDEX_DATABLOCK_OFFSET, 1);
+    eeconfig_update_kb_datablock(&rgb_sat_index, SAT_INDEX_DATABLOCK_OFFSET, 1);
     return rgb_sat_index;
 }
 
@@ -370,7 +370,7 @@ uint8_t record_color_hsv(bool status) {
  * Returns 0 if the stored value is out of range (e.g. blank EEPROM). */
 uint8_t record_color_hue_read_data(void) {
     uint8_t hs_c;
-    eeconfig_read_user_datablock(&hs_c, HUE_INDEX_DATABLOCK_OFFSET, 1);
+    eeconfig_read_kb_datablock(&hs_c, HUE_INDEX_DATABLOCK_OFFSET, 1);
 
     if (hs_c >= RGB_HUE_MAX) {
         return 0;
@@ -395,7 +395,7 @@ uint8_t record_color_hue(bool status) {
 
     rgb_matrix_sethsv(rgb_hues[rgb_hue_index], rgb_sats[rgb_hue_index][rgb_sat_index], rgb_matrix_get_val());
 
-    eeconfig_update_user_datablock(&rgb_hue_index, HUE_INDEX_DATABLOCK_OFFSET, 1);
+    eeconfig_update_kb_datablock(&rgb_hue_index, HUE_INDEX_DATABLOCK_OFFSET, 1);
     return rgb_hue_index;
 }
 
