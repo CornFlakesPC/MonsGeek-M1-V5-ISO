@@ -3,6 +3,7 @@
 
 #include "quantum.h"
 #include "wireless.h"
+#include "usb_main.h"
 
 #ifndef WLS_INQUIRY_BAT_TIME
 #    define WLS_INQUIRY_BAT_TIME 3000
@@ -17,6 +18,9 @@ void wireless_send_keyboard(report_keyboard_t *report);
 void wireless_send_nkro(report_nkro_t *report);
 void wireless_send_mouse(report_mouse_t *report);
 void wireless_send_extra(report_extra_t *report);
+#ifdef RAW_ENABLE
+void wireless_send_raw_hid(uint8_t *data, uint8_t length);
+#endif
 
 host_driver_t wireless_driver = {
     .keyboard_leds = wireless_keyboard_leds,
@@ -24,6 +28,9 @@ host_driver_t wireless_driver = {
     .send_nkro     = wireless_send_nkro,
     .send_mouse    = wireless_send_mouse,
     .send_extra    = wireless_send_extra,
+#ifdef RAW_ENABLE
+    .send_raw_hid  = wireless_send_raw_hid,
+#endif
 };
 
 void wireless_init(void) {
@@ -234,25 +241,25 @@ void usb_mode_test_report_task(void) {
     static report_mouse_t mouse_format = {0};
 
     switch (flip) {
-        case 0: { 
+        case 0: {
             mouse_format.x = 10;
             mouse_format.y = 0;
             host_mouse_send(&mouse_format);
             flip = 1;
         } break;
-        case 1: { 
+        case 1: {
             mouse_format.x = 0;
             mouse_format.y = -10;
             host_mouse_send(&mouse_format);
             flip = 2;
         } break;
-        case 2: { 
+        case 2: {
             mouse_format.x = -10;
             mouse_format.y = 0;
             host_mouse_send(&mouse_format);
             flip = 3;
         } break;
-        case 3: { 
+        case 3: {
             mouse_format.x = 0;
             mouse_format.y = 10;
             host_mouse_send(&mouse_format);
