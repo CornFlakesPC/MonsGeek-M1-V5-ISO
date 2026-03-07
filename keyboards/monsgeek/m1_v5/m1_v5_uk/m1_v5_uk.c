@@ -32,29 +32,26 @@ typedef struct {
     void (*blink_cb)(uint8_t);
 } hs_rgb_indicator_t;
 
-
 hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
 hs_rgb_indicator_t hs_rgb_bat[HS_RGB_BAT_COUNT];
-
 
 // Weak function declaration for user override
 __attribute__((weak)) bool hs_reset_settings_user(void);
 
-uint32_t post_init_timer     = 0x00;
-bool inqbat_flag             = false;
-bool mac_status              = false;
-bool charging_state          = false;
-bool bat_full_flag           = false;
-bool enable_bat_indicators   = true;
-uint32_t bat_indicator_cnt   = 0;
-static uint32_t ee_clr_timer = 0;
-bool test_white_light_flag = false;
-bool im_test_rate_flag     = false;
-bool lower_sleep = false;
-uint8_t buff[]   = {14, 8, 2, 1, 1, 1, 1, 1, 1, 1, 0};
+uint32_t post_init_timer       = 0x00;
+bool     inqbat_flag           = false;
+bool     mac_status            = false;
+bool     charging_state        = false;
+bool     bat_full_flag         = false;
+bool     enable_bat_indicators = true;
+uint32_t bat_indicator_cnt     = 0;
+bool     test_white_light_flag = false;
+bool     im_test_rate_flag     = false;
+bool     lower_sleep           = false;
+bool     rk_bat_req_flag       = false;
+uint8_t  buff[]                = {14, 8, 2, 1, 1, 1, 1, 1, 1, 1, 0};
 
-// Define rk_bat_req_flag - needed for battery query functionality
-bool rk_bat_req_flag = false;
+static uint32_t ee_clr_timer = 0;
 
 void eeconfig_confinfo_update(uint32_t raw) {
     eeconfig_update_kb(raw);
@@ -65,10 +62,7 @@ uint32_t eeconfig_confinfo_read(void) {
 }
 
 void eeconfig_confinfo_default(void) {
-
-    confinfo.last_btdevs      = 1;
-
-
+    confinfo.last_btdevs = 1;
     eeconfig_confinfo_update(confinfo.raw);
 
     /* Sync EEPROM hue/sat indices with the defaults from keyboard.json
@@ -88,7 +82,6 @@ void eeconfig_confinfo_default(void) {
 }
 
 void eeconfig_confinfo_init(void) {
-
     confinfo.raw = eeconfig_confinfo_read();
     if (!confinfo.raw) {
         eeconfig_confinfo_default();
@@ -96,7 +89,6 @@ void eeconfig_confinfo_init(void) {
 }
 
 void keyboard_post_init_kb(void) {
-
 #ifdef CONSOLE_ENABLE
     debug_enable = true;
 #endif
@@ -141,27 +133,23 @@ void keyboard_post_init_kb(void) {
 #endif
 
     keyboard_post_init_user();
-
 }
 
 #ifdef WIRELESS_ENABLE
 
 void usb_power_connect(void) {
-
 #    ifdef USB_POWER_EN_PIN
     gpio_write_pin_low(USB_POWER_EN_PIN);
 #    endif
 }
 
 void usb_power_disconnect(void) {
-
 #    ifdef USB_POWER_EN_PIN
     gpio_write_pin_high(USB_POWER_EN_PIN);
 #    endif
 }
 
 void suspend_power_down_kb(void) {
-
 #    ifdef LED_POWER_EN_PIN
     gpio_write_pin_low(LED_POWER_EN_PIN);
 #    endif
@@ -174,7 +162,6 @@ void suspend_power_down_kb(void) {
 }
 
 void suspend_wakeup_init_kb(void) {
-
     /* Re-enable LED boost converter so the RGB matrix lights up on wake. */
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
 #    ifdef LED_POWER_EN_PIN
@@ -187,7 +174,6 @@ void suspend_wakeup_init_kb(void) {
 }
 
 bool lpwr_is_allow_timeout_hook(void) {
-
     if (wireless_get_current_devs() == DEVS_USB) {
         return (USB_DRIVER.state == USB_SUSPENDED);
     }
@@ -196,10 +182,8 @@ bool lpwr_is_allow_timeout_hook(void) {
 }
 
 void wireless_post_task(void) {
-
-    // auto switching devs
+    // Auto-switch device after init
     if (post_init_timer && timer_elapsed32(post_init_timer) >= 100) {
-
         md_send_devctrl(MD_SND_CMD_DEVCTRL_FW_VERSION);   // get the module fw version.
         md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_BT_EN);  // timeout 30min to sleep in bt mode, enable
         md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_2G4_EN); // timeout 30min to sleep in 2.4g mode, enable
@@ -225,7 +209,6 @@ void wireless_post_task(void) {
     }
 
     if (!hs_current_time || timer_elapsed32(hs_current_time) > 1000) {
-
         hs_current_time = timer_read32();
         md_send_devctrl(hs_now_mode);
         md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
@@ -233,7 +216,6 @@ void wireless_post_task(void) {
 
     if (charging_state) {
         writePin(HS_LED_BOOSTING_PIN, 0);
-
     } else {
         writePin(HS_LED_BOOSTING_PIN, 1);
     }
@@ -273,9 +255,8 @@ uint32_t wls_process_long_press(uint32_t trigger_time, void *cb_arg) {
                 wireless_devs_change(wireless_get_current_devs(), DEVS_2G4, true);
             }
         } break;
-        case EE_CLR: {
-
-        } break;
+        case EE_CLR:
+            break;
         default:
             break;
     }
@@ -542,7 +523,6 @@ uint32_t wls_rgb_indicator_index    = 0;
 RGB wls_rgb_indicator_rgb           = {0};
 
 void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
-
     wls_rgb_indicator_timer = timer_read32();
 
     wls_rgb_indicator_index    = index;
@@ -552,7 +532,6 @@ void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uin
 }
 
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
-
     wls_rgb_indicator_reset = reset;
 
     if (confinfo.devs != wireless_get_current_devs()) {
@@ -617,7 +596,6 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
 }
 
 bool rgb_matrix_wls_indicator_cb(void) {
-
     if (*md_getp_state() != MD_STATE_CONNECTED) {
         if (!(wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE)) wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), wls_rgb_indicator_reset);
         return true;
@@ -699,11 +677,9 @@ void bat_indicators(void) {
     if (charging_state && (bat_full_flag)) {
         battery_process_time = 0;
     } else if (charging_state) {
-
         battery_process_time = 0;
         rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0xFF, 0x00);
     } else if (*md_getp_bat() <= BATTERY_CAPACITY_LOW) {
-
         rgb_matrix_hs_bat_set(HS_MATRIX_BLINK_INDEX_BAT, (RGB){0xFF, 0x00, 0x00}, 250, 1);
 
         if (*md_getp_bat() <= BATTERY_CAPACITY_STOP) {
@@ -820,7 +796,6 @@ void hs_reset_settings(void) {
     eeconfig_read_keymap(&keymap_config);
 
     if (hs_reset_settings_user() != true) {
-
         return;
     }
     hs_rgb_blink_set_timer(timer_read32());
@@ -873,7 +848,6 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     }
 #ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_user(led_min, led_max) != true) {
-
         return false;
     }
 #endif
@@ -886,17 +860,14 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     if (host_keyboard_led_state().caps_lock)
         rgb_matrix_set_color(HS_RGB_INDEX_CAPS, 0x20, 0x20, 0x20);
 
-
 #ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_rgblight(led_min, led_max) != true) {
-
         return false;
     }
 #endif
 
 #ifdef WIRELESS_ENABLE
     rgb_matrix_wls_indicator();
-
     if (enable_bat_indicators && !inqbat_flag) {
         rgb_matrix_hs_bat();
         bat_indicators();

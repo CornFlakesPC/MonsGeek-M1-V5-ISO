@@ -9,7 +9,6 @@
 // - Control app mode (Right Ctrl → App key)
 // - Mac-specific Siri activation
 
-#include <sys/resource.h>
 #include QMK_KEYBOARD_H
 #include "rgb_record/rgb_record.h"
 #include "config.h"
@@ -22,7 +21,6 @@ RGB rgb_test_open;
 
 extern void record_rgbmatrix_increase(uint8_t *last_mode);
 void rgb_matrix_hs_set_remain_time(uint8_t index, uint8_t remain_time);
-
 
 // External typedef and variable declarations
 typedef union {
@@ -84,8 +82,6 @@ enum custom_keycodes {
     // Custom layer switching
     FN_LAYER,                 // Dynamic function layer switch
 };
-
-// Custom keycodes are now defined in m1_v5_uk.h
 
 #define _______ KC_TRNS
 #define ________ HS_BLACK
@@ -171,7 +167,6 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
 
 // Simple user functions that can be overridden for keymap-specific behavior
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
-
     if (rgbrec_is_started()) {
         switch (keycode) {
             case RP_P0:
@@ -179,7 +174,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             case RP_P2:
             case RP_END:
             case RM_NEXT:
-            break;
+                break;
             default:
                 if (!IS_QK_MOMENTARY(keycode) && record->event.pressed) {
                     rgbrec_register_record(keycode, record);
@@ -250,7 +245,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case RP_END:
             if (record->event.pressed) {
                 if (rgb_matrix_get_mode() != RGB_MATRIX_CUSTOM_RGBR_PLAY) {
-
                     return false;
                 }
                 if (!rgbrec_is_started()) {
@@ -268,13 +262,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 uint8_t index;
                 index = record_color_hsv(true);
-                if ((index != 0xFF)) {
+                if (index != 0xFF) {
                     rgb_blink_dir();
                 }
-
             }
             return false;
-       case RM_SATD:
+        case RM_SATD:
             if (record->event.pressed) {
                 uint8_t index;
                 index = record_color_hsv(false);
@@ -304,6 +297,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 user_config_write();
                 start_hsv = rgb_matrix_get_hsv();
             }
+            return false;
 
         case RL_MOD:
             if (record->event.pressed) {
