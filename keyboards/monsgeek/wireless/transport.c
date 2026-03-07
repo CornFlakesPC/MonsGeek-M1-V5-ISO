@@ -158,7 +158,7 @@ void usb_remote_host(void) {
 bool process_action_kb(keyrecord_t *record) {
 
     (void)record;
-    if (get_transport() == TRANSPORT_USB){
+    if (get_transport() == TRANSPORT_USB) {
         usb_remote_host();
     }
 

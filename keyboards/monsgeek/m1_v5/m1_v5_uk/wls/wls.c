@@ -57,9 +57,7 @@ bool hs_modeio_detection(bool update, uint8_t *mode, uint8_t lsat_btdev) {
 static uint32_t hs_linker_rgb_timer = 0x00;
 
 bool hs_mode_scan(bool update, uint8_t moude, uint8_t lsat_btdev) {
-
     if (hs_modeio_detection(update, &moude, lsat_btdev)) {
-
         return true;
     }
     hs_rgb_blink_hook();
@@ -74,7 +72,7 @@ uint32_t hs_rgb_blink_get_timer(void) {
     return hs_linker_rgb_timer;
 }
 
-bool hs_rgb_blink_hook() {
+bool hs_rgb_blink_hook(void) {
     static uint8_t last_status;
 
     if (last_status != *md_getp_state()) {
@@ -100,6 +98,7 @@ bool hs_rgb_blink_hook() {
                     lpwr_set_timeout_manual(true);
                 }
             }
+            /* fallthrough */
         case MD_STATE_CONNECTED:
             if (hs_rgb_blink_get_timer() == 0x00) {
                 hs_rgb_blink_set_timer(timer_read32());
@@ -116,7 +115,6 @@ bool hs_rgb_blink_hook() {
 }
 
 void lpwr_exti_init_hook(void) {
-
 #ifdef HS_BT_DEF_PIN
     setPinInputHigh(HS_BT_DEF_PIN);
     waitInputPinDelay();
@@ -160,14 +158,12 @@ void palcallback_cb(uint8_t line) {
             lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_SWITCH);
         } break;
 #endif
-        default: {
-
-        } break;
+        default:
+            break;
     }
 }
 
 void lpwr_stop_hook_pre(void) {
-
     gpio_write_pin_low(LED_POWER_EN_PIN);
     gpio_write_pin_low(A9);
     gpio_write_pin_low(HS_LED_BOOSTING_PIN);

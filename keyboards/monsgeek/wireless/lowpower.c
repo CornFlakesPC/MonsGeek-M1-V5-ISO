@@ -21,7 +21,7 @@
 #    define LPWR_WAKEUP_DELAY 200
 #endif
 
-#ifdef TP_UART 
+#ifdef TP_UART
     #include "touch.h"
 #endif
 
@@ -269,12 +269,12 @@ void lpwr_stop_cb(void) {
 
     lpwr_stop_hook_pre();
     lpwr_enter_stop();
-    DEBUG("lpwr_get_sleep_wakeupcd = %d\r\n",lpwr_get_sleep_wakeupcd());
+    DEBUG("lpwr_get_sleep_wakeupcd = %d\r\n", lpwr_get_sleep_wakeupcd());
     switch (lpwr_get_sleep_wakeupcd()) {
         case LPWR_WAKEUP_UART: {
             lpwr_set_state(LPWR_STOP);
         } break;
-#ifdef TP_UART 
+#ifdef TP_UART
         case LPWR_WAKEUP_TP_PAD: {
             // uint8_t data[3];
             // touch_drivers_init(9600);
@@ -290,9 +290,8 @@ void lpwr_stop_cb(void) {
             // if (wireless_get_current_devs() != DEVS_USB && *md_getp_state() == MD_STATE_CONNECTED){
                 lpwr_set_state(LPWR_WAKEUP); 
             // }
-           
         } break;
-#endif       
+#endif
         default: {
             lpwr_set_state(LPWR_WAKEUP);
         } break;
@@ -325,7 +324,7 @@ void lpwr_wakeup_cb(void) {
 
     last_matrix_activity_trigger();
     extern matrix_row_t matrix_previous[MATRIX_ROWS];
-    memset(matrix_previous,0,sizeof(matrix_previous));
+    memset(matrix_previous, 0, sizeof(matrix_previous));
 }
 
 void lpwr_task(void) __attribute__((weak));

@@ -59,8 +59,6 @@
         {HS_BLACK, HS_RED, HS_GREEN, HS_BLUE, HS_YELLOW, HS_PURPLE, HS_CYAN, HS_WHITE}
 #endif
 
-
-
 void rgbrec_read_current_channel(uint8_t channel);
 void rgbrec_set_close_all(uint8_t h, uint8_t s, uint8_t v);
 void rgbrec_play(uint8_t led_min, uint8_t led_max);

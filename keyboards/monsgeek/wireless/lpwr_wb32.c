@@ -53,9 +53,9 @@ void palcallback(void *arg) {
             lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_UART);
         } break;
 #endif
-        case(18):{
+        case 18: {
             lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_USB);
-        }break;
+        } break;
         default: {
             lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_MATRIX);
         } break;
@@ -116,14 +116,14 @@ void lpwr_exti_init(void) {
 
 #ifndef LPWR_UART_WAKEUP_DISABLE
     extern bool lower_sleep;
-    if (!lower_sleep){
+    if (!lower_sleep) {
         setPinInput(UART_RX_PIN);
         waitInputPinDelay();
         palEnableLineEvent(UART_RX_PIN, PAL_EVENT_MODE_BOTH_EDGES);
     }
 #endif
-    palEnableLineEvent(A12,PAL_EVENT_MODE_RISING_EDGE);
-    nvicEnableVector(USBP_WKUP_IRQn,6);
+    palEnableLineEvent(A12, PAL_EVENT_MODE_RISING_EDGE);
+    nvicEnableVector(USBP_WKUP_IRQn, 6);
     lpwr_exti_init_hook();
 
     /* IRQ subsystem initialization.*/

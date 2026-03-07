@@ -8,16 +8,16 @@ This changeset fixes several long-standing RGB control issues with the Monsgeek 
 
 ## Bug Fixes
 
-### 1. RGB Mode Reverse Cycling (`RGB_RMOD`) Broken
+### 1. RGB Mode Reverse Cycling (`RM_PREV`) Broken
 
-**Problem:** Pressing MODE+ (`RGB_MOD`) cycles forward through a curated subset of RGB effects. However, pressing MODE- (`RGB_RMOD`) falls through to QMK's default `rgb_matrix_step_reverse()`, which cycles through *all* enabled modes in enum order — a completely different ordering. This means going forward one mode and then backward one mode does not return to the previous mode.
+**Problem:** Pressing MODE+ (`RM_NEXT`) cycles forward through a curated subset of RGB effects. However, pressing MODE- (`RM_PREV`) falls through to QMK's default `rgb_matrix_step_reverse()`, which cycles through *all* enabled modes in enum order — a completely different ordering. This means going forward one mode and then backward one mode does not return to the previous mode.
 
-**Root cause:** The firmware intercepts `RGB_MOD` with custom logic that cycles through a curated array (`rgbmatrix_buff`), but `RGB_RMOD` had no custom handler.
+**Root cause:** The firmware intercepts `RM_NEXT` with custom logic that cycles through a curated array (`rgbmatrix_buff`), but `RM_PREV` had no custom handler.
 
 **Fix:**
 - Added `record_rgbmatrix_decrease()` in `rgb_record.c` that walks the same curated array backward.
-- Combined `RGB_MOD` and `RGB_RMOD` into one `case` block in `process_record_kb()`, dispatching to the appropriate increase/decrease function.
-- Added `RGB_RMOD` to the recording-mode filter exceptions (same treatment as `RGB_MOD`).
+- Combined `RM_NEXT` and `RM_PREV` into one `case` block in `process_record_kb()`, dispatching to the appropriate increase/decrease function.
+- Added `RM_PREV` to the recording-mode filter exceptions (same treatment as `RM_NEXT`).
 
 **Files:** `m1_v5_uk.c`, `rgb_record/rgb_record.c`, `rgb_record/rgb_record.h`
 
@@ -77,14 +77,14 @@ This changeset fixes several long-standing RGB control issues with the Monsgeek 
 ### 7. Default Keymap: RGB Control Keys on Fn Layers
 
 **Improvement:** Updated both `_FL` (Win) and `_MFL` (Mac) Fn layers to expose all RGB controls from the default keymap, removing the need to load a custom VIA keymap for basic RGB control:
-- Fn + PgUp → MODE+ (`RGB_MOD`)
-- Fn + PgDn → MODE- (`RGB_RMOD`)
-- Fn + < (comma) → HUE- (`RGB_HUD`)
-- Fn + > (dot) → HUE+ (`RGB_HUI`)
-- Fn + Left → SAT- (`RGB_SAD`)
-- Fn + Right → SAT+ (`RGB_SAI`)
-- Fn + Up → Brightness+ (`RGB_VAI`, unchanged)
-- Fn + Down → Brightness- (`RGB_VAD`, unchanged)
+- Fn + PgUp → MODE+ (`RM_NEXT`)
+- Fn + PgDn → MODE- (`RM_PREV`)
+- Fn + < (comma) → HUE- (`RM_HUED`)
+- Fn + > (dot) → HUE+ (`RM_HUEU`)
+- Fn + Left → SAT- (`RM_SATD`)
+- Fn + Right → SAT+ (`RM_SATU`)
+- Fn + Up → Brightness+ (`RM_VALU`, unchanged)
+- Fn + Down → Brightness- (`RM_VALD`, unchanged)
 
 Volume up/down keys that previously occupied `<`/`>` positions were displaced. Volume control remains available via the encoder knob and Fn+M (mute).
 
@@ -99,7 +99,7 @@ Volume up/down keys that previously occupied `<`/`>` positions were displaced. V
 | `config.h` | Increased `EECONFIG_CONFINFO_USE_SIZE`, added `USB_SUSPEND_WAKEUP_DELAY`, `USB_POWER_DOWN_DELAY` |
 | `keyboard.json` | Updated default animation, hue, sat, val, max_brightness |
 | `keymaps/default/keymap.c` | RGB control keys on Fn layers (MODE±, HUE±, SAT±) |
-| `m1_v5_uk.c` | `RGB_RMOD` handling, EEPROM default sync, `RGB_HUI`/`RGB_HUD` hue cycling, suspend pin management |
+| `m1_v5_uk.c` | `RM_PREV` handling, EEPROM default sync, `RM_HUEU`/`RM_HUED` hue cycling, suspend pin management |
 | `rgb_record/rgb_record.c` | New 9-hue palette, `record_rgbmatrix_decrease()`, `find_hue_index()`, `find_sat_index()`, `record_color_hue()`, updated `record_color_hsv()`, curated mode list uses enum constants |
 | `rgb_record/rgb_record.h` | New defines (`RGB_SAT_MAX`, `RGB_HUE_MAX`), function declarations |
 

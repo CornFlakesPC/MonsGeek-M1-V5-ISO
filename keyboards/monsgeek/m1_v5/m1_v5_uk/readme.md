@@ -7,7 +7,7 @@
 Make example for this keyboard (after setting up your build environment):
 
     make monsgeek/m1_v5/m1_v5_uk/:default
-        
+
 Flashing example for this keyboard:
 
     make monsgeek/m1_v5/m1_v5_uk/:default
