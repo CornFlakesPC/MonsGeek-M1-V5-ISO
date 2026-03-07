@@ -43,13 +43,11 @@ user_config_t user_config;
 
 // Helper functions for reading/writing user config from EEPROM
 void user_config_read(void) {
-    // Read the 32-bit config from the beginning of the datablock
-    user_config.raw = eeprom_read_dword((uint32_t *)EECONFIG_USER_DATABLOCK);
+    user_config.raw = eeconfig_read_user();
 }
 
 void user_config_write(void) {
-    // Write the 32-bit config to the beginning of the datablock
-    eeprom_update_dword((uint32_t *)EECONFIG_USER_DATABLOCK, user_config.raw);
+    eeconfig_update_user(user_config.raw);
 }
 
 void rgb_blink_dir(void) {

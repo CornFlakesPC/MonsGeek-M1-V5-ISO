@@ -109,11 +109,8 @@
 #define EECONFIG_RGBREC_USE_SIZE   (RGBREC_CHANNEL_NUM * MATRIX_ROWS * MATRIX_COLS * 2)
 #define EECONFIG_USER_DATA_SIZE    (EECONFIG_RGBREC_USE_SIZE + EECONFIG_CONFINFO_USE_SIZE)
 
-// This defines EECONFIG_USER_DATABLOCK, but also requires EECONFIG_USER_DATA_SIZE already be set.
-// Guard with __ASSEMBLER__ because config.h is force-included into assembly files too.
-#ifndef __ASSEMBLER__
-#include "nvm_eeprom_eeconfig_internal.h"
-
-#define RGBREC_EECONFIG_ADDR       (uint8_t *)(EECONFIG_USER_DATABLOCK)
-#define CONFINFO_EECONFIG_ADDR     (uint32_t *)((uint32_t)RGBREC_EECONFIG_ADDR + (uint32_t)EECONFIG_RGBREC_USE_SIZE)
-#endif
+/* User datablock layout offsets (used with eeconfig_read/update_user_datablock) */
+#define RGBREC_DATABLOCK_OFFSET     0
+#define CONFINFO_DATABLOCK_OFFSET   EECONFIG_RGBREC_USE_SIZE
+#define SAT_INDEX_DATABLOCK_OFFSET  (CONFINFO_DATABLOCK_OFFSET + 4)
+#define HUE_INDEX_DATABLOCK_OFFSET  (CONFINFO_DATABLOCK_OFFSET + 5)

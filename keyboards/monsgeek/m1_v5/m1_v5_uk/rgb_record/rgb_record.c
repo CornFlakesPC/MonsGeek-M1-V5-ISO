@@ -3,7 +3,7 @@
 
 #include "rgb_record.h"
 #include "rgb_matrix.h"
-#include "eeprom.h"
+#include "eeconfig.h"
 
 #define RGBREC_STATE_ON  1
 #define RGBREC_STATE_OFF 0
@@ -185,14 +185,11 @@ bool rgbrec_start(uint8_t channel) {
 }
 
 void rgbrec_update_current_channel(uint8_t channel) {
-    uint32_t addr = 0;
-
     if (channel >= RGBREC_CHANNEL_NUM) {
         return;
     }
 
-    addr = (uint32_t)(RGBREC_EECONFIG_ADDR) + (channel * sizeof(rgbrec_buffer));
-    eeprom_update_block(rgbrec_buffer, (void *)addr, sizeof(rgbrec_buffer));
+    eeconfig_update_user_datablock(rgbrec_buffer, RGBREC_DATABLOCK_OFFSET + (channel * sizeof(rgbrec_buffer)), sizeof(rgbrec_buffer));
 }
 
 bool rgbrec_end(uint8_t channel) {
@@ -245,14 +242,11 @@ void rgbrec_set_close_all(uint8_t h, uint8_t s, uint8_t v) {
 }
 
 void rgbrec_read_current_channel(uint8_t channel) {
-    uint32_t addr = 0;
-
     if (channel >= RGBREC_CHANNEL_NUM) {
         return;
     }
 
-    addr = (uint32_t)(RGBREC_EECONFIG_ADDR) + (channel * sizeof(rgbrec_buffer));
-    eeprom_read_block(rgbrec_buffer, (void *)addr, sizeof(rgbrec_buffer));
+    eeconfig_read_user_datablock(rgbrec_buffer, RGBREC_DATABLOCK_OFFSET + (channel * sizeof(rgbrec_buffer)), sizeof(rgbrec_buffer));
 }
 
 bool rgbrec_is_started(void) {
@@ -289,10 +283,7 @@ bool rgbrec_register_record(uint16_t keycode, keyrecord_t *record) {
 }
 
 void eeconfig_init_user_datablock(void) {
-    uint32_t addr = 0;
-
-    addr = (uint32_t)(RGBREC_EECONFIG_ADDR);
-    eeprom_update_block(rgbrec_default_effects, (void *)addr, sizeof(rgbrec_default_effects));
+    eeconfig_update_user_datablock(rgbrec_default_effects, RGBREC_DATABLOCK_OFFSET, sizeof(rgbrec_default_effects));
 }
 
 uint8_t find_index(void) {
@@ -305,11 +296,11 @@ uint8_t find_index(void) {
     return 0;
 }
 
-/* Read the current saturation index from EEPROM (CONFINFO_EECONFIG_ADDR + 4).
+/* Read the current saturation index from the user datablock.
  * Returns 0 if the stored value is out of range (e.g. blank EEPROM). */
 uint8_t record_color_read_data(void) {
-    const uint8_t *ptr = (const uint8_t *)((uint32_t)CONFINFO_EECONFIG_ADDR + 4);
-    uint8_t hs_c       = eeprom_read_byte(ptr);
+    uint8_t hs_c;
+    eeconfig_read_user_datablock(&hs_c, SAT_INDEX_DATABLOCK_OFFSET, 1);
 
     if (hs_c >= RGB_SAT_MAX) {
         return 0;
@@ -371,16 +362,15 @@ uint8_t record_color_hsv(bool status) {
 
     rgb_matrix_sethsv(rgb_matrix_get_hsv().h, rgb_sats[rgb_hue_index][rgb_sat_index], rgb_matrix_get_val());
 
-    uint8_t *ptr = (uint8_t *)((uint32_t)CONFINFO_EECONFIG_ADDR + 4);
-    eeprom_write_byte(ptr, rgb_sat_index);
+    eeconfig_update_user_datablock(&rgb_sat_index, SAT_INDEX_DATABLOCK_OFFSET, 1);
     return rgb_sat_index;
 }
 
-/* Read the current hue index from EEPROM (CONFINFO_EECONFIG_ADDR + 5).
+/* Read the current hue index from the user datablock.
  * Returns 0 if the stored value is out of range (e.g. blank EEPROM). */
 uint8_t record_color_hue_read_data(void) {
-    const uint8_t *ptr = (const uint8_t *)((uint32_t)CONFINFO_EECONFIG_ADDR + 5);
-    uint8_t hs_c       = eeprom_read_byte(ptr);
+    uint8_t hs_c;
+    eeconfig_read_user_datablock(&hs_c, HUE_INDEX_DATABLOCK_OFFSET, 1);
 
     if (hs_c >= RGB_HUE_MAX) {
         return 0;
@@ -405,8 +395,7 @@ uint8_t record_color_hue(bool status) {
 
     rgb_matrix_sethsv(rgb_hues[rgb_hue_index], rgb_sats[rgb_hue_index][rgb_sat_index], rgb_matrix_get_val());
 
-    uint8_t *ptr = (uint8_t *)((uint32_t)CONFINFO_EECONFIG_ADDR + 5);
-    eeprom_write_byte(ptr, rgb_hue_index);
+    eeconfig_update_user_datablock(&rgb_hue_index, HUE_INDEX_DATABLOCK_OFFSET, 1);
     return rgb_hue_index;
 }
 

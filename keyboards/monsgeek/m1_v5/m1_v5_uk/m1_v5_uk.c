@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
-#include "eeprom.h"
+#include "eeconfig.h"
 #include "m1_v5_uk.h"
-#include "rgb_record/rgb_record.h"
-#include "wls/wls.h"
 
 #ifdef WIRELESS_ENABLE
+#    include "rgb_record/rgb_record.h"
+#    include "wls/wls.h"
 #    include "wireless.h"
 #    include "usb_main.h"
 #    include "lowpower.h"
@@ -62,19 +62,20 @@ uint32_t eeconfig_confinfo_read(void) {
 }
 
 void eeconfig_confinfo_default(void) {
+    confinfo.devs        = 0; // DEVS_USB
     confinfo.last_btdevs = 1;
     eeconfig_confinfo_update(confinfo.raw);
 
+#ifdef WIRELESS_ENABLE
     /* Sync EEPROM hue/sat indices with the defaults from keyboard.json
      * so that HUE+/HUE- cycling starts from the correct position after EE_CLR */
     {
         uint8_t hue_idx = find_hue_index(RGB_MATRIX_DEFAULT_HUE);
         uint8_t sat_idx = find_sat_index(hue_idx, RGB_MATRIX_DEFAULT_SAT);
-        uint8_t *sat_ptr = (uint8_t *)((uint32_t)CONFINFO_EECONFIG_ADDR + 4);
-        uint8_t *hue_ptr = (uint8_t *)((uint32_t)CONFINFO_EECONFIG_ADDR + 5);
-        eeprom_write_byte(sat_ptr, sat_idx);
-        eeprom_write_byte(hue_ptr, hue_idx);
+        eeconfig_update_user_datablock(&sat_idx, SAT_INDEX_DATABLOCK_OFFSET, 1);
+        eeconfig_update_user_datablock(&hue_idx, HUE_INDEX_DATABLOCK_OFFSET, 1);
     }
+#endif
 
 #ifdef RGBLIGHT_ENABLE
     rgblight_mode(buff[0]);
@@ -83,7 +84,12 @@ void eeconfig_confinfo_default(void) {
 
 void eeconfig_confinfo_init(void) {
     confinfo.raw = eeconfig_confinfo_read();
-    if (!confinfo.raw) {
+    /* Treat zero (BSS default) and out-of-range values (e.g. 0xFFFFFFFF from
+     * erased EEPROM or a previous firmware) as uninitialized. Without this,
+     * stale data can set confinfo.devs to a wireless mode, causing the init
+     * code to kill USB before the host finishes enumeration. */
+    if (!confinfo.raw || confinfo.devs > 6 || confinfo.last_btdevs > 5) {
+        confinfo.raw = 0;
         eeconfig_confinfo_default();
     }
 }
@@ -126,6 +132,12 @@ void keyboard_post_init_kb(void) {
 
 #ifdef WIRELESS_ENABLE
     wireless_init();
+    /* If USB cable is physically connected at boot, force USB mode regardless
+     * of the stored wireless device setting. This prevents stale EEPROM data
+     * (or a previous wireless session) from killing USB during enumeration. */
+    if (readPin(HS_BAT_CABLE_PIN)) {
+        confinfo.devs = DEVS_USB;
+    }
 #    if (!(defined(HS_BT_DEF_PIN) && defined(HS_2G4_DEF_PIN)))
     wireless_devs_change(!confinfo.devs, confinfo.devs, false);
 #    endif
@@ -339,6 +351,7 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
 }
 #endif
 
+#ifdef RGBLIGHT_ENABLE
 void im_rgblight_increase(void) {
     HSV rgb;
     uint8_t moude;
@@ -414,19 +427,20 @@ void im_rgblight_increase(void) {
         } break;
     }
 }
+#endif
 
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
-    // Hardware-specific logic first
     if (test_white_light_flag && record->event.pressed) {
         test_white_light_flag = false;
         rgb_matrix_set_color_all(0x00, 0x00, 0x00);
     }
 
+#ifdef WIRELESS_ENABLE
     if (*md_getp_state() == MD_STATE_CONNECTED) {
         hs_rgb_blink_set_timer(timer_read32());
     }
+#endif
 
-    // Call user function for keymap-specific logic
     if (!process_record_user(keycode, record)) {
         return false;
     }
@@ -436,6 +450,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
 #endif
+
     switch (keycode) {
         case QK_BOOT: {
             if (record->event.pressed) {
@@ -445,6 +460,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             }
         } break;
 
+#ifdef WIRELESS_ENABLE
         case BT_TEST: {
             if (record->event.pressed) {
                 md_send_devctrl(0x62);
@@ -452,20 +468,21 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             return false;
         } break;
 
+        case HS_BATQ: {
+            rk_bat_req_flag = (confinfo.devs != DEVS_USB) && record->event.pressed;
+            return false;
+        } break;
+#endif
+
         case EE_CLR: {
             if (record->event.pressed) {
                 ee_clr_timer = timer_read32();
             } else {
                 ee_clr_timer = 0;
             }
-
             return false;
         } break;
 
-        case HS_BATQ: {
-            rk_bat_req_flag = (confinfo.devs != DEVS_USB) && record->event.pressed;
-            return false;
-        } break;
         default:
             break;
     }
@@ -474,15 +491,14 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 }
 
 void matrix_scan_kb(void) {
-    static uint32_t last_system_check = 0;
+#ifdef WIRELESS_ENABLE
     static uint32_t hs_current_time = 0;
     uint8_t hs_now_mode;
 
-    // Battery and charging monitoring
     charging_state = readPin(HS_BAT_CABLE_PIN);
-    bat_full_flag = readPin(BAT_FULL_PIN);
+    bat_full_flag  = readPin(BAT_FULL_PIN);
 
-    if (charging_state && (bat_full_flag)) {
+    if (charging_state && bat_full_flag) {
         hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
     } else if (charging_state) {
         hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING;
@@ -501,13 +517,7 @@ void matrix_scan_kb(void) {
     } else {
         writePin(HS_LED_BOOSTING_PIN, 1);
     }
-
-    // Check system type periodically (every 100ms)
-    if (timer_elapsed32(last_system_check) > 100) {
-        last_system_check = timer_read32();
-
-        // DIP switch handling is now done through QMK's dip_switch_update_user() callback
-    }
+#endif
 
     matrix_scan_user();
 }
@@ -780,18 +790,19 @@ void rgb_matrix_hs_indicator(void) {
     }
 }
 
+#ifdef WIRELESS_ENABLE
 void hs_reset_settings(void) {
     enable_bat_indicators = false;
     eeconfig_init();
     eeconfig_update_rgb_matrix_default();
 
-#ifdef RGBLIGHT_ENABLE
+#    ifdef RGBLIGHT_ENABLE
     extern void rgblight_init(void);
     is_rgblight_initialized = false;
     rgblight_init();
     eeconfig_update_rgblight_default();
     rgblight_enable();
-#endif
+#    endif
 
     eeconfig_read_keymap(&keymap_config);
 
@@ -815,13 +826,13 @@ void lpwr_wakeup_hook(void) {
 
 void query(void) {
     if (rk_bat_req_flag) {
-#ifdef RGBLIGHT_ENABLE
+#    ifdef RGBLIGHT_ENABLE
         for (uint8_t i = 0; i < (RGB_MATRIX_LED_COUNT - RGBLED_NUM); i++) {
             rgb_matrix_set_color(i, 0, 0, 0);
         }
-#else
+#    else
         rgb_matrix_set_color_all(0x00, 0x00, 0x00);
-#endif
+#    endif
         for (uint8_t i = 0; i < 10; i++) {
             uint8_t mi_index[10] = RGB_MATRIX_BAT_INDEX_MAP;
             if ((i < (*md_getp_bat() / 10)) || (i < 1)) {
@@ -838,6 +849,7 @@ void query(void) {
         }
     }
 }
+#endif
 
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     if (test_white_light_flag) {
@@ -853,7 +865,14 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 #endif
 
     if (ee_clr_timer && timer_elapsed32(ee_clr_timer) > 3000) {
+#ifdef WIRELESS_ENABLE
         hs_reset_settings();
+#else
+        eeconfig_init();
+        eeconfig_update_rgb_matrix_default();
+        eeconfig_read_keymap(&keymap_config);
+        keyboard_post_init_kb();
+#endif
         ee_clr_timer = 0;
     }
 
@@ -885,6 +904,8 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 
     rgb_matrix_hs_indicator();
 
+#ifdef WIRELESS_ENABLE
     query();
+#endif
     return true;
 }
