@@ -1,6 +1,4 @@
-#!/bin/sh -eux
-
-set -o pipefail
+#!/bin/sh -eu
 
 docker run --rm -it \
     -v /dev/bus/usb:/dev/bus/usb \
@@ -9,4 +7,4 @@ docker run --rm -it \
     -e SKIP_GIT= \
     -e SKIP_VERSION= \
     -e MAKEFLAGS= \
-    ghcr.io/qmk/qmk_cli make monsgeek/m1_v5/m1_v5_uk:default:flash
+    ghcr.io/qmk/qmk_cli make monsgeek/m1_v5/m1_v5_uk:test:flash
