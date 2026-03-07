@@ -7,6 +7,16 @@
 
 #ifndef LPWR_UART_WAKEUP_DISABLE
 #    include "uart.h"
+/* UART_RX_PAL_MODE is defined locally in platforms/chibios/drivers/uart_serial.c
+ * and not exposed via uart.h. Duplicate the fallback logic here so that
+ * lpwr_clock_enable() can reconfigure the RX pin after waking from stop mode. */
+#    ifndef UART_RX_PAL_MODE
+#        ifdef USE_GPIOV1
+#            define UART_RX_PAL_MODE PAL_MODE_INPUT
+#        else
+#            define UART_RX_PAL_MODE 7
+#        endif
+#    endif
 #endif
 
 static ioline_t row_pins[MATRIX_ROWS] = MATRIX_ROW_PINS;
