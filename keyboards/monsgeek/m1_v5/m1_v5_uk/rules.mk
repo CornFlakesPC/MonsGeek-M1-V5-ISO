@@ -3,3 +3,8 @@
 # script and the ChibiOS board variant so the full memory is available.
 MCU_LDSCRIPT = WB32FQ95xC
 OPT_DEFS += -DWB32FQ95xC
+
+SRC += indicators/fader.c \
+       indicators/indicators.c \
+       indicators/battery.c \
+       indicators/wireless.c

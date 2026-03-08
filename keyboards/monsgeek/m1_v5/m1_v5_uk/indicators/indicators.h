@@ -1,0 +1,38 @@
+// Copyright 2026 Dennis Marttinen (@twelho)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#pragma once
+
+#include "quantum.h"
+#include "fader.h"
+
+typedef struct {
+    bool active;
+    uint32_t timer;
+    uint32_t interval;
+    uint32_t times;
+    uint8_t index;
+    RGB rgb;
+    uint8_t current_val;
+    void (*blink_cb)(uint8_t);
+} hs_rgb_indicator_t;
+
+extern hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
+
+/* Set a generic indicator (no completion callback). */
+void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
+
+/* Set an indicator with a completion callback. */
+void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t));
+
+/* Cancel an indicator by LED index. */
+void rgb_matrix_hs_set_remain_time(uint8_t index, uint8_t remain_time);
+
+/* Check whether an indicator is currently active on a given LED index. */
+bool hs_indicator_active_for_index(uint8_t index);
+
+/* Returns true if any blink-callback indicator is still running. */
+bool indicators_any_blink_active(void);
+
+/* Master frame callback — call once per RGB matrix frame. */
+void rgb_matrix_hs_indicator(void);
