@@ -46,6 +46,8 @@ static uint8_t  board_user_val    = 0;   // user's desired brightness (set by ke
 static uint8_t  board_current_val = 0;   // fader output (applied each frame)
 static uint8_t  board_indicator_dim = INDICATOR_BOARD_DIM;
 static uint32_t fade_last_time    = 0;   // timestamp for time-based fading
+static bool     suspending        = false;
+static uint32_t presleep_start    = 0;     // timestamp when fade-down started
 
 /* Status LED faders (separate from indicators — don't dim the board). */
 static RGB      bat_charge_current = {0};
@@ -75,8 +77,6 @@ bool     charging_state        = false;
 bool     bat_full_flag         = false;
 bool     enable_bat_indicators = true;
 uint32_t bat_indicator_cnt     = 0;
-bool     test_white_light_flag = false;
-bool     im_test_rate_flag     = false;
 bool     lower_sleep           = false;
 bool     rk_bat_req_flag       = false;
 uint8_t  buff[]                = {14, 8, 2, 1, 1, 1, 1, 1, 1, 1, 0};
@@ -204,47 +204,122 @@ void usb_power_disconnect(void) {
 }
 
 void suspend_power_down_kb(void) {
-    /* Fade LEDs down using the same fader, blocking until done.
-     * MCU will sleep after this function returns. */
-    while (board_current_val > 0) {
-        wait_ms(5);
-        board_current_val = fade_toward(board_current_val, 0, 5);
-        HSV hsv = rgb_matrix_get_hsv();
-        rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_current_val);
-        rgb_matrix_update_pwm_buffers();
-    }
+    /* Non-blocking: advance the fade-down a bit each call.
+     * The main loop still runs during USB suspend, so a keypress
+     * triggers wakeup and the fader brings brightness back up. */
+    suspending = true;
 
-#    ifdef LED_POWER_EN_PIN
-    gpio_write_pin_low(LED_POWER_EN_PIN);
-#    endif
-    /* Disable LED boost converter during suspend to cut standby power draw.
-     * USB_POWER_DOWN_DELAY (config.h) controls how quickly we enter this
-     * state after the host signals suspend (default was 10 s, set to 2 s). */
-    gpio_write_pin_low(HS_LED_BOOSTING_PIN);
+    uint32_t now = timer_read32();
+    uint16_t elapsed = fade_last_time ? timer_elapsed32(fade_last_time) : 1;
+    fade_last_time = now;
+
+    board_current_val = fade_toward(board_current_val, 0, elapsed);
+    HSV hsv = rgb_matrix_get_hsv();
+    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_current_val);
+    rgb_matrix_update_pwm_buffers();
+
+    /* Power pins are managed by the frame callback, but it doesn't
+     * run during suspend — cut power once the fade completes. */
+    if (board_current_val == 0) {
+        gpio_write_pin_low(LED_POWER_EN_PIN);
+        gpio_write_pin_low(HS_LED_BOOSTING_PIN);
+    }
 
     suspend_power_down_user();
 }
 
 void suspend_wakeup_init_kb(void) {
-    /* Re-enable LED boost converter so the RGB matrix lights up on wake. */
-    gpio_write_pin_high(HS_LED_BOOSTING_PIN);
-#    ifdef LED_POWER_EN_PIN
+    /* Power pins back on — the frame callback takes over from here. */
     gpio_write_pin_high(LED_POWER_EN_PIN);
-#    endif
+    gpio_write_pin_high(HS_LED_BOOSTING_PIN);
+    suspending = false;
 
-    /* Fade up from black on wake, same as boot. */
-    board_current_val = 0;
+    /* Don't reset board_current_val — the fader resumes from wherever
+     * the fade-down was interrupted, giving a smooth reversal. */
 
     wireless_devs_change(wireless_get_current_devs(), wireless_get_current_devs(), false);
     suspend_wakeup_init_user();
     hs_rgb_blink_set_timer(timer_read32());
 }
 
+/* Block external sleep timeouts (usb_remote_wakeup, hs_rgb_blink_hook)
+ * while blink indicators are still running.  The indicator completion
+ * callback is the primary sleep trigger — it fires lpwr_set_timeout_manual
+ * after the last blink, at which point this hook returns true and the
+ * timeout goes through immediately. */
 bool lpwr_is_allow_timeout_hook(void) {
-    if (wireless_get_current_devs() == DEVS_USB) {
-        return (USB_DRIVER.state == USB_SUSPENDED);
+    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+        if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].blink_cb != NULL)
+            return false;
+    }
+    return true;
+}
+
+/* Override the weak base implementation.  The default in lowpower.c
+ * unconditionally blocks timeout when USB_DRIVER.state == USB_ACTIVE,
+ * which prevents sleep when USB is selected but no cable is connected
+ * (the USB peripheral stays ACTIVE even without VBUS).  We gate the
+ * block on charging_state (cable-detect pin) instead. */
+bool lpwr_is_allow_timeout(void) {
+    uint32_t timeout = lpwr_timeout_value_read();
+
+    if (!lpwr_is_allow_timeout_hook()) {
+        lpwr_set_timeout_manual(false);
+        return false;
     }
 
+    /* Block timeout only when USB is actively connected to a host. */
+    if (wireless_get_current_devs() == DEVS_USB &&
+        USB_DRIVER.state == USB_ACTIVE && charging_state) {
+        lpwr_set_timeout_manual(false);
+        return false;
+    }
+
+    if (lpwr_get_timeout_manual() || (timeout && (last_input_activity_elapsed() >= timeout))) {
+        lpwr_set_timeout_manual(false);
+        return true;
+    }
+
+    return false;
+}
+
+bool lpwr_is_allow_presleep_hook(void) {
+    if (!suspending) {
+        /* First call: start the fade-down. */
+        suspending = true;
+        presleep_start = timer_read32();
+    }
+
+    /* If new input arrived since we started fading, abort sleep. */
+    if (last_input_activity_elapsed() < timer_elapsed32(presleep_start)) {
+        suspending = false;
+        lpwr_set_state(LPWR_NORMAL);
+        return false;
+    }
+
+    /* Disconnect USB if in USB mode and not charging (from default impl). */
+    if ((wireless_get_current_devs() == DEVS_USB) && (!charging_state)) {
+        if (USB_DRIVER.state != USB_STOP) {
+            usb_power_disconnect();
+            usbDisconnectBus(&USBD1);
+            usbStop(&USBD1);
+        }
+    }
+
+    /* Wait for all faders to reach zero before allowing sleep. */
+    if (board_current_val > 0) return false;
+    if (bat_charge_current.r | bat_charge_current.g | bat_charge_current.b) return false;
+    if (caps_lock_val > 0) return false;
+    for (uint8_t i = 0; i < 10; i++) {
+        if (bat_query_val[i] > 0) return false;
+    }
+    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+        if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].current_val > 0) return false;
+    }
+
+    /* Fade complete — cut power before sleep. */
+    gpio_write_pin_low(LED_POWER_EN_PIN);
+    gpio_write_pin_low(HS_LED_BOOSTING_PIN);
     return true;
 }
 
@@ -279,12 +354,6 @@ void wireless_post_task(void) {
         hs_current_time = timer_read32();
         md_send_devctrl(hs_now_mode);
         md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
-    }
-
-    if (charging_state) {
-        writePin(HS_LED_BOOSTING_PIN, 0);
-    } else {
-        writePin(HS_LED_BOOSTING_PIN, 1);
     }
 
 }
@@ -485,11 +554,6 @@ void im_rgblight_increase(void) {
 #endif
 
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
-    if (test_white_light_flag && record->event.pressed) {
-        test_white_light_flag = false;
-        rgb_matrix_set_color_all(0x00, 0x00, 0x00);
-    }
-
 #ifdef WIRELESS_ENABLE
     if (*md_getp_state() == MD_STATE_CONNECTED) {
         hs_rgb_blink_set_timer(timer_read32());
@@ -617,11 +681,6 @@ void matrix_scan_kb(void) {
         md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
     }
 
-    if (charging_state) {
-        writePin(HS_LED_BOOSTING_PIN, 0);
-    } else {
-        writePin(HS_LED_BOOSTING_PIN, 1);
-    }
 #endif
 
     matrix_scan_user();
@@ -630,16 +689,18 @@ void matrix_scan_kb(void) {
 #ifdef RGB_MATRIX_ENABLE
 
 #    ifdef WIRELESS_ENABLE
-bool wls_rgb_indicator_reset = false;
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset);
 
 static void wls_indicator_blink_cb(uint8_t idx) {
     (void)idx;
-    if (*md_getp_state() != MD_STATE_CONNECTED) {
-        if (!(wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE))
-            wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), wls_rgb_indicator_reset);
-    } else {
+    if (*md_getp_state() == MD_STATE_CONNECTED) {
         led_wakeup();
+    } else {
+        /* All blinks exhausted without a connection — request sleep.
+         * The lpwr_is_allow_timeout_hook blocks external timeouts while
+         * blink indicators are active, so this callback is the primary
+         * sleep trigger for the disconnected case. */
+        lpwr_set_timeout_manual(true);
     }
 }
 
@@ -648,62 +709,62 @@ void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uin
 }
 
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
-    wls_rgb_indicator_reset = reset;
-
     if (confinfo.devs != wireless_get_current_devs()) {
         confinfo.devs = wireless_get_current_devs();
         if (confinfo.devs > 0 && confinfo.devs < 4) confinfo.last_btdevs = confinfo.devs;
         eeconfig_confinfo_update(confinfo.raw);
     }
 
+    uint8_t blinks = (new_devs == DEVS_USB) ? HS_USB_BLINK_COUNT : HS_WLS_BLINK_COUNT;
+
     switch (new_devs) {
         case DEVS_USB: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_LBACK_COLOR_USB}, 200, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_LBACK_COLOR_USB}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_PAIR_COLOR_USB}, 500, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_PAIR_COLOR_USB}, 500, blinks);
             }
         } break;
         case DEVS_BT1: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_LBACK_COLOR_BT1}, 200, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_LBACK_COLOR_BT1}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_PAIR_COLOR_BT1}, 500, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_PAIR_COLOR_BT1}, 500, blinks);
             }
         } break;
         case DEVS_BT2: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_LBACK_COLOR_BT2}, 200, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_LBACK_COLOR_BT2}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_PAIR_COLOR_BT2}, 500, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_PAIR_COLOR_BT2}, 500, blinks);
             }
         } break;
         case DEVS_BT3: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_LBACK_COLOR_BT3}, 200, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_LBACK_COLOR_BT3}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_PAIR_COLOR_BT3}, 500, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_PAIR_COLOR_BT3}, 500, blinks);
             }
         } break;
         case DEVS_BT4: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(41, (RGB){RGB_BLUE}, 200, 1);
+                rgb_matrix_wls_indicator_set(41, (RGB){RGB_BLUE}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(41, (RGB){RGB_BLUE}, 500, 1);
+                rgb_matrix_wls_indicator_set(41, (RGB){RGB_BLUE}, 500, blinks);
             }
         } break;
         case DEVS_BT5: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(42, (RGB){RGB_BLUE}, 200, 1);
+                rgb_matrix_wls_indicator_set(42, (RGB){RGB_BLUE}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(42, (RGB){RGB_BLUE}, 500, 1);
+                rgb_matrix_wls_indicator_set(42, (RGB){RGB_BLUE}, 500, blinks);
             }
         } break;
         case DEVS_2G4: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_LBACK_COLOR_2G4}, 200, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_LBACK_COLOR_2G4}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_LBACK_COLOR_2G4}, 500, 1);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_LBACK_COLOR_2G4}, 500, blinks);
             }
         } break;
         default:
@@ -825,11 +886,30 @@ void rgb_matrix_hs_indicator(void) {
     uint16_t elapsed_ms = fade_last_time ? timer_elapsed32(fade_last_time) : 1;
     fade_last_time = now;
 
+    /* When suspending (USB or wireless presleep), drive all targets to zero
+     * so every fader fades out smoothly before power is cut. */
+    if (suspending) {
+        caps_lock_target = 0;
+        bat_charge_target = (RGB){0, 0, 0};
+        for (uint8_t i = 0; i < 10; i++) bat_query_target[i] = 0;
+        for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+            if (hs_rgb_indicators[i].active) hs_rgb_indicators[i].times = 0;
+        }
+    }
+
     bool any_hs_active = false;
 
     /* --- 1. Advance coarse blink timers & fade each indicator ----------- */
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) continue;
+
+        /* Cancel remaining blink cycles immediately on connection so the
+         * indicator fades out and the completion callback sees CONNECTED. */
+        if (*md_getp_state() == MD_STATE_CONNECTED &&
+            hs_rgb_indicators[i].blink_cb != NULL && hs_rgb_indicators[i].times > 0) {
+            hs_rgb_indicators[i].times = 0;
+        }
+
         any_hs_active = true;
 
         /* interval == 0 means persistent (stays on until cancelled). */
@@ -865,9 +945,13 @@ void rgb_matrix_hs_indicator(void) {
     for (uint8_t i = 0; i < 10; i++) {
         if (bat_query_val[i] > 0 || bat_query_target[i] > 0) { bat_query_visible = true; break; }
     }
-    bool need_dim = (any_hs_active || bat_query_visible) && board_user_val > INDICATOR_BOARD_DIM;
-    const uint8_t *brightness_target = need_dim ? &board_indicator_dim : &board_user_val;
-    board_current_val = fade_toward(board_current_val, *brightness_target, elapsed_ms);
+    if (suspending) {
+        board_current_val = fade_toward(board_current_val, 0, elapsed_ms);
+    } else {
+        bool need_dim = (any_hs_active || bat_query_visible) && board_user_val > INDICATOR_BOARD_DIM;
+        const uint8_t *brightness_target = need_dim ? &board_indicator_dim : &board_user_val;
+        board_current_val = fade_toward(board_current_val, *brightness_target, elapsed_ms);
+    }
 
     /* --- 3. Apply brightness to the effect engine ----------------------- */
     {
@@ -923,6 +1007,27 @@ void rgb_matrix_hs_indicator(void) {
             }
         }
     }
+
+    /* --- 7. LED power management ---------------------------------------- *
+     * Turn off the power/boost pins when nothing is visible to save power.
+     * Boost converter must stay off while charging (USB 5V powers LEDs). */
+#ifdef LED_POWER_EN_PIN
+    if (!suspending) {
+        bool leds_needed = board_current_val > 0
+            || (bat_charge_current.r | bat_charge_current.g | bat_charge_current.b)
+            || caps_lock_val > 0
+            || bat_query_visible;
+        if (!leds_needed) {
+            for (int i = 0; i < HS_RGB_INDICATOR_COUNT && !leds_needed; i++) {
+                if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].current_val > 0)
+                    leds_needed = true;
+            }
+        }
+
+        gpio_write_pin(LED_POWER_EN_PIN, leds_needed);
+        gpio_write_pin(HS_LED_BOOSTING_PIN, leds_needed && !charging_state);
+    }
+#endif
 }
 
 #ifdef WIRELESS_ENABLE
@@ -951,8 +1056,13 @@ void hs_reset_settings(void) {
 void lpwr_wakeup_hook(void) {
     hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
 
-    gpio_write_pin_high(LED_POWER_EN_PIN);
+    /* Reset fader for smooth fade-up from black. */
+    suspending = false;
+    board_current_val = 0;
+    fade_last_time = 0;
 
+    /* Power pins on — frame callback takes over management from here. */
+    gpio_write_pin_high(LED_POWER_EN_PIN);
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
 }
 
@@ -994,12 +1104,6 @@ void query(void) {
 #endif
 
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
-    if (test_white_light_flag) {
-        RGB rgb_test_open = hsv_to_rgb((HSV){.h = 0, .s = 0, .v = RGB_MATRIX_VAL_STEP * 5});
-        rgb_matrix_set_color_all(rgb_test_open.r, rgb_test_open.g, rgb_test_open.b);
-
-        return false;
-    }
 #ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_user(led_min, led_max) != true) {
         return false;

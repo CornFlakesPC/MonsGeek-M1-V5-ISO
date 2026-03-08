@@ -301,7 +301,5 @@ void wireless_task(void) {
 }
 
 void housekeeping_task_kb(void) {
-    extern bool im_test_rate_flag;
-    if (wireless_get_current_devs() == DEVS_USB && im_test_rate_flag) usb_mode_test_report_task();
     wireless_task();
 }

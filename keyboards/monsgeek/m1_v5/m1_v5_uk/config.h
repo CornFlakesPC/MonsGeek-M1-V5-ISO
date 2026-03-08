@@ -59,12 +59,24 @@
 #define UART_RX_PIN                         C11
 
 /* USB Suspend – controls LED shutdown timing when the host PC suspends.
+ * NO_USB_STARTUP_CHECK is defined in wireless.mk when WIRELESS_ENABLE is set,
+ *   disabling the blocking while-loop in protocol_pre_task().  This firmware
+ *   handles USB suspend non-blockingly via usb_remote_wakeup() / usb_remote_host()
+ *   in transport.c, letting the fader and lpwr state machine run normally.
  * USB_SUSPEND_WAKEUP_DELAY: ms to wait after host resume before re-init (QMK default: 200).
  * USB_POWER_DOWN_DELAY:     ms after host suspend signal before LEDs are powered off.
- *   QMK default is 10 000 ms; reduced to 2 000 ms for quicker power-down.
- *   See suspend_power_down_kb() for the pin toggling that happens at power-down. */
+ *   Only used as a safety fallback for actual host suspend — the indicator
+ *   fader drives sleep timing for the "USB without cable" case. */
 #define USB_SUSPEND_WAKEUP_DELAY            200
-#define USB_POWER_DOWN_DELAY                2000
+#define USB_POWER_DOWN_DELAY                5000
+
+/* Connection indicator blink counts.
+ * When a device is selected but not yet connected, the indicator LED blinks
+ * this many times.  When the sequence finishes without a connection, the
+ * board fades to black and enters low-power sleep.  If the device connects
+ * mid-sequence the remaining blinks are cancelled immediately. */
+#define HS_USB_BLINK_COUNT                  6
+#define HS_WLS_BLINK_COUNT                  13
 
 /* Encoder */
 #define ENCODER_MAP_KEY_DELAY               1
