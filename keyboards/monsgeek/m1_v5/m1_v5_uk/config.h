@@ -24,8 +24,8 @@
 #define HS_RGB_BLINK_INDEX_BT2              47
 #define HS_RGB_BLINK_INDEX_BT3              46
 #define HS_RGB_BLINK_INDEX_2G4              45
-#define HS_RGB_BLINK_INDEX_WIN              53
-#define HS_RGB_BLINK_INDEX_MAC              54
+#define HS_RGB_BLINK_INDEX_WIN              80
+#define HS_RGB_BLINK_INDEX_MAC              81
 #define HS_RGB_BLINK_INDEX_USB              44
 
 #define HS_LBACK_COLOR_BT1                  RGB_BLUE
@@ -102,7 +102,8 @@
  *   [CONFINFO + 0 .. +3]       confinfo.raw (devs, last_btdevs)
  *   [CONFINFO + 4]             sat_index
  *   [CONFINFO + 5]             hue_index
- *   [CONFINFO + 6 .. +35]      reserved
+ *   [CONFINFO + 6]             rgb_mode_before_off
+ *   [CONFINFO + 7 .. +35]      reserved
  * Total: 720 + 36 = 756 bytes. */
 #define EECONFIG_CONFINFO_USE_SIZE  (4 + 16 + 16)
 #define EECONFIG_RGBREC_USE_SIZE    (RGBREC_CHANNEL_NUM * MATRIX_ROWS * MATRIX_COLS * 2)

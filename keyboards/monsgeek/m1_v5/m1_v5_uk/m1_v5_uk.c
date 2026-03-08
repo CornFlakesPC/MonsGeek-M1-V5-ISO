@@ -18,6 +18,7 @@ typedef union {
     struct {
         uint8_t devs : 3;
         uint8_t last_btdevs : 3;
+        uint8_t rgb_off : 1;
     };
 } confinfo_t;
 confinfo_t confinfo;
@@ -104,9 +105,16 @@ void keyboard_post_init_kb(void) {
 
     eeconfig_confinfo_init();
 
+    /* Restore RGB off state: EEPROM still has the real HSV, so we just
+     * need to set brightness to 0 without touching EEPROM. */
+    if (confinfo.rgb_off) {
+        HSV hsv = rgb_matrix_get_hsv();
+        rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, 0);
+    }
+
 #ifdef LED_POWER_EN_PIN
     gpio_set_pin_output(LED_POWER_EN_PIN);
-    if (rgb_matrix_get_val() != 0) gpio_write_pin_high(LED_POWER_EN_PIN);
+    gpio_write_pin_high(LED_POWER_EN_PIN);
 
     gpio_set_pin_output(HS_LED_BOOSTING_PIN);
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
@@ -181,7 +189,7 @@ void suspend_wakeup_init_kb(void) {
     /* Re-enable LED boost converter so the RGB matrix lights up on wake. */
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
 #    ifdef LED_POWER_EN_PIN
-    if (rgb_matrix_get_val() != 0) gpio_write_pin_high(LED_POWER_EN_PIN);
+    gpio_write_pin_high(LED_POWER_EN_PIN);
 #    endif
 
     wireless_devs_change(wireless_get_current_devs(), wireless_get_current_devs(), false);
@@ -456,6 +464,25 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 #endif
 
     switch (keycode) {
+        /* Intercept RM_TOGG so the RGB matrix engine never truly disables.
+         * Instead we set brightness to 0 (noeeprom) which keeps the mode
+         * and indicator callbacks running for battery, connection, NKRO, etc.
+         * The real HSV config is preserved in EEPROM. */
+        case RM_TOGG: {
+            if (record->event.pressed) {
+                if (!confinfo.rgb_off) {
+                    HSV hsv = rgb_matrix_get_hsv();
+                    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, 0);
+                    confinfo.rgb_off = 1;
+                } else {
+                    rgb_matrix_reload_from_eeprom();
+                    confinfo.rgb_off = 0;
+                }
+                eeconfig_confinfo_update(confinfo.raw);
+            }
+            return false;
+        } break;
+
         case QK_BOOT: {
             if (record->event.pressed) {
                 dprintf("into boot!!!\r\n");
@@ -645,8 +672,6 @@ void rgb_matrix_wls_indicator(void) {
 
         if (wls_rgb_indicator_times % 2) {
             rgb_matrix_set_color(wls_rgb_indicator_index, wls_rgb_indicator_rgb.g, wls_rgb_indicator_rgb.r, wls_rgb_indicator_rgb.b);
-        } else {
-            rgb_matrix_set_color(wls_rgb_indicator_index, 0x00, 0x00, 0x00);
         }
     }
 }
@@ -726,28 +751,24 @@ __attribute__((weak)) bool hs_reset_settings_user(void) {
     return true;
 }
 
-void nkr_indicators_hook(uint8_t index) {
-    if ((hs_rgb_indicators[index].rgb.r == 0x6E) && (hs_rgb_indicators[index].rgb.g == 0x00) && (hs_rgb_indicators[index].rgb.b == 0x00)) {
-        rgb_matrix_hs_indicator_set(0xFF, (RGB){0x6E, 0x00, 0x00}, 250, 1);
-    } else if ((hs_rgb_indicators[index].rgb.r == 0x00) && (hs_rgb_indicators[index].rgb.g == 0x6E) && (hs_rgb_indicators[index].rgb.b == 0x00)) {
-        rgb_matrix_hs_indicator_set(0xFF, (RGB){0x00, 0x00, 0x6F}, 250, 1);
-    }
-}
-
 void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
+    // Cancel any existing indicator on the same index
+    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+        if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].index == index) {
+            hs_rgb_indicators[i].active = false;
+            hs_rgb_indicators[i].timer  = 0;
+        }
+    }
+
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) {
             hs_rgb_indicators[i].active   = true;
             hs_rgb_indicators[i].timer    = timer_read32();
             hs_rgb_indicators[i].interval = interval;
-            hs_rgb_indicators[i].times    = times * 2;
+            hs_rgb_indicators[i].times    = times * 2 - 1;
             hs_rgb_indicators[i].index    = index;
             hs_rgb_indicators[i].rgb      = rgb;
-            if (index != 0xFF)
-                hs_rgb_indicators[i].blink_cb = NULL;
-            else {
-                hs_rgb_indicators[i].blink_cb = nkr_indicators_hook;
-            }
+            hs_rgb_indicators[i].blink_cb = NULL;
             break;
         }
     }
@@ -788,12 +809,6 @@ void rgb_matrix_hs_indicator(void) {
                 } else {
                     rgb_matrix_set_color(hs_rgb_indicators[i].index, hs_rgb_indicators[i].rgb.r, hs_rgb_indicators[i].rgb.g, hs_rgb_indicators[i].rgb.b);
                 }
-            } else {
-                if (hs_rgb_indicators[i].index == 0xFF) {
-                    rgb_matrix_set_color_all(0x00, 0x00, 0x00);
-                } else {
-                    rgb_matrix_set_color(hs_rgb_indicators[i].index, 0x00, 0x00, 0x00);
-                }
             }
         }
     }
@@ -825,10 +840,7 @@ void hs_reset_settings(void) {
 void lpwr_wakeup_hook(void) {
     hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
 
-    if (rgb_matrix_get_val() != 0)
-        gpio_write_pin_high(LED_POWER_EN_PIN);
-    else
-        gpio_write_pin_low(LED_POWER_EN_PIN);
+    gpio_write_pin_high(LED_POWER_EN_PIN);
 
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
 }
@@ -886,7 +898,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     }
 
     if (host_keyboard_led_state().caps_lock)
-        rgb_matrix_set_color(HS_RGB_INDEX_CAPS, 0x20, 0x20, 0x20);
+        rgb_matrix_set_color(HS_RGB_INDEX_CAPS, 0xFF, 0xFF, 0xFF);
 
 #ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_rgblight(led_min, led_max) != true) {
@@ -895,6 +907,21 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 #endif
 
 #ifdef WIRELESS_ENABLE
+    /* Blank the board once if any indicator system is active, so that
+     * individual indicators paint on a dark background without
+     * blanking each other. */
+    {
+        bool any_hs_active = false;
+        for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+            if (hs_rgb_indicators[i].active) {
+                any_hs_active = true;
+                break;
+            }
+        }
+        if (any_hs_active || wls_rgb_indicator_timer)
+            rgb_matrix_set_color_all(0x00, 0x00, 0x00);
+    }
+
     rgb_matrix_wls_indicator();
     if (enable_bat_indicators && !inqbat_flag) {
         rgb_matrix_hs_bat();
@@ -909,6 +936,19 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         }
     }
 
+#else
+    /* Non-wireless: blank if any hs indicator is active */
+    {
+        bool any_hs_active = false;
+        for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+            if (hs_rgb_indicators[i].active) {
+                any_hs_active = true;
+                break;
+            }
+        }
+        if (any_hs_active)
+            rgb_matrix_set_color_all(0x00, 0x00, 0x00);
+    }
 #endif
 
     rgb_matrix_hs_indicator();

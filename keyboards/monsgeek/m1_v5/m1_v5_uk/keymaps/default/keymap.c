@@ -100,7 +100,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  _______,  HS_DIR,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  _______,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
+        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
         SYS_TOG,  _______,  _______,                      HS_BATQ,                                _______,  _______,  HS_CT_A,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
@@ -108,7 +108,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  _______,  HS_DIR,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  _______,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
+        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
         SYS_TOG,  GU_TOGG,  _______,                      HS_BATQ,                                _______,  _______,  HS_CT_A,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [XTRA] = LAYOUT( /* Extra */
@@ -206,7 +206,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
         case NK_TOGG:
             if (record->event.pressed) {
-                rgb_matrix_hs_indicator_set(0xFF, (RGB){0x00, 0x6E, 0x00}, 250, 1);
+                // nkro hasn't been toggled yet, so !nkro is the state after toggle
+                if (!keymap_config.nkro) {
+                    rgb_matrix_hs_indicator_set(71, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = NKRO on
+                } else {
+                    rgb_matrix_hs_indicator_set(71, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = NKRO off
+                }
             }
             return true;
 

@@ -134,10 +134,10 @@
             "typing_heatmap": true
         },
         "default": {
-            "animation": "solid_color",
+            "animation": "band_pinwheel_val",
             "hue": 234,
             "sat": 255,
-            "speed": 255,
+            "speed": 50,
             "val": 200
         },
         "driver": "ws2812",
