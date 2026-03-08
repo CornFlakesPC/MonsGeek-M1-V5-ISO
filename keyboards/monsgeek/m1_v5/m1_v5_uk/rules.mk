@@ -7,4 +7,4 @@ OPT_DEFS += -DWB32FQ95xC
 SRC += indicators/fader.c \
        indicators/indicators.c \
        indicators/battery.c \
-       indicators/wireless.c
+       indicators/wls_indicator.c

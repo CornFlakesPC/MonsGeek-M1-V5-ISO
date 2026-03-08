@@ -88,8 +88,17 @@ bool hs_rgb_blink_hook(void) {
         case MD_STATE_DISCONNECTED:
             if (hs_rgb_blink_get_timer() == 0x00) {
                 hs_rgb_blink_set_timer(timer_read32());
-                extern void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset);
-                wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), false);
+                /* Only trigger the indicator if one isn't already running.
+                 * wireless_devs_change() already calls wireless_devs_change_kb()
+                 * which sets up the indicator — calling it again here would
+                 * restart the blink sequence and reset the phase.  But for
+                 * asynchronous disconnects (module reports via UART) we do
+                 * need to start the indicator here. */
+                extern bool indicators_any_blink_active(void);
+                if (!indicators_any_blink_active()) {
+                    extern void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset);
+                    wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), false);
+                }
             } else {
                 if (timer_elapsed32(hs_rgb_blink_get_timer()) >= HS_LBACK_TIMEOUT) {
                     hs_rgb_blink_set_timer(timer_read32());

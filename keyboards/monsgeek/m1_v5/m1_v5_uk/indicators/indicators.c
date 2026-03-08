@@ -7,6 +7,7 @@
 #ifdef WIRELESS_ENABLE
 #include "wireless.h"
 #include "module.h"
+#include "usb_main.h"
 #endif
 
 hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
@@ -106,10 +107,15 @@ void rgb_matrix_hs_indicator(void) {
 
 #ifdef WIRELESS_ENABLE
         /* Cancel remaining blink cycles immediately on connection so the
-         * indicator fades out and the completion callback sees CONNECTED. */
-        if (*md_getp_state() == MD_STATE_CONNECTED &&
-            hs_rgb_indicators[i].blink_cb != NULL && hs_rgb_indicators[i].times > 0) {
-            hs_rgb_indicators[i].times = 0;
+         * indicator fades out and the completion callback sees CONNECTED.
+         * For USB mode the wireless module doesn't track connection state —
+         * USB_ACTIVE from the ChibiOS driver is the equivalent signal. */
+        if (hs_rgb_indicators[i].blink_cb != NULL && hs_rgb_indicators[i].times > 0) {
+            bool connected = (*md_getp_state() == MD_STATE_CONNECTED) ||
+                             (wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE);
+            if (connected) {
+                hs_rgb_indicators[i].times = 0;
+            }
         }
 #endif
 

@@ -8,7 +8,7 @@
 #include "indicators/battery.h"
 
 #ifdef WIRELESS_ENABLE
-#    include "indicators/wireless.h"
+#    include "indicators/wls_indicator.h"
 #    include "rgb_record/rgb_record.h"
 #    include "wls/wls.h"
 #    include "wireless.h"
