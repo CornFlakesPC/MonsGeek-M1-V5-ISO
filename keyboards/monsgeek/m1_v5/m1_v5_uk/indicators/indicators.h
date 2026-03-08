@@ -34,5 +34,10 @@ bool hs_indicator_active_for_index(uint8_t index);
 /* Returns true if any blink-callback indicator is still running. */
 bool indicators_any_blink_active(void);
 
+/* Returns true when the device has an active connection to a host.
+ * For wireless (BT/2.4G) this checks the module state; for USB it
+ * checks the ChibiOS driver state. */
+bool indicators_is_connected(void);
+
 /* Master frame callback — call once per RGB matrix frame. */
 void rgb_matrix_hs_indicator(void);

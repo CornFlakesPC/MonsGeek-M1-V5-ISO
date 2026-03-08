@@ -71,6 +71,15 @@ bool indicators_any_blink_active(void) {
     return false;
 }
 
+bool indicators_is_connected(void) {
+#ifdef WIRELESS_ENABLE
+    return (*md_getp_state() == MD_STATE_CONNECTED) ||
+           (wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE);
+#else
+    return true;
+#endif
+}
+
 /* Frame callback — the ONLY place that manipulates LED brightness/colors
  * for indicators and board dimming.  All other code just sets target values
  * (confinfo.rgb_off, hs_rgb_indicators[], board_user_val, etc.). */
@@ -105,9 +114,7 @@ void rgb_matrix_hs_indicator(void) {
          * For USB mode the wireless module doesn't track connection state —
          * USB_ACTIVE from the ChibiOS driver is the equivalent signal. */
         if (hs_rgb_indicators[i].blink_cb != NULL && hs_rgb_indicators[i].times > 0) {
-            bool connected = (*md_getp_state() == MD_STATE_CONNECTED) ||
-                             (wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE);
-            if (connected) {
+            if (indicators_is_connected()) {
                 hs_rgb_indicators[i].times = 0;
             }
         }
@@ -193,7 +200,15 @@ void rgb_matrix_hs_indicator(void) {
         rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, bat_charge_r.value, bat_charge_g.value, bat_charge_b.value);
     }
 
-    fader_set_target(&caps_lock_fader, suspending ? 0 : (host_keyboard_led_state().caps_lock ? 255 : 0), now);
+    {
+        /* Caps lock indicator: boost that LED's brightness toward max white.
+         * When off, the fader tracks board brightness so the LED blends with
+         * the effect engine.  When on, it fades to 255 (full white).
+         * We gate on connection state so stale USB LED data (before the host
+         * sends SET_REPORT) doesn't cause a false trigger. */
+        bool caps_on = !suspending && indicators_is_connected() && host_keyboard_led_state().caps_lock;
+        fader_set_target(&caps_lock_fader, caps_on ? 255 : 0, now);
+    }
     fader_update(&caps_lock_fader, now);
     if (caps_lock_fader.value > 0) {
         rgb_matrix_set_color(HS_RGB_INDEX_CAPS, caps_lock_fader.value, caps_lock_fader.value, caps_lock_fader.value);
@@ -204,11 +219,11 @@ void rgb_matrix_hs_indicator(void) {
         uint8_t mi_index[10] = RGB_MATRIX_BAT_INDEX_MAP;
         for (uint8_t i = 0; i < 10; i++) {
             fader_update(&bat_query_faders[i], now);
-            if (bat_query_faders[i].value > 0) {
-                uint8_t bv = (uint16_t)bat_query_faders[i].value * bat_query_brightness[i] / 255;
-                uint8_t r = (uint16_t)bat_query_color.r * bv / 255;
-                uint8_t g = (uint16_t)bat_query_color.g * bv / 255;
-                uint8_t b = (uint16_t)bat_query_color.b * bv / 255;
+            uint8_t v = bat_query_faders[i].value;
+            if (v > 0) {
+                uint8_t r = (uint16_t)bat_query_color.r * v / 255;
+                uint8_t g = (uint16_t)bat_query_color.g * v / 255;
+                uint8_t b = (uint16_t)bat_query_color.b * v / 255;
                 rgb_matrix_set_color(mi_index[i], r, g, b);
             }
         }

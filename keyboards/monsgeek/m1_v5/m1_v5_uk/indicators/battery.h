@@ -13,7 +13,6 @@ extern fader_t bat_charge_b;
 
 /* Battery query display (Fn+Space). */
 extern fader_t bat_query_faders[10];
-extern uint8_t bat_query_brightness[10];
 extern RGB     bat_query_color;
 
 #ifdef WIRELESS_ENABLE

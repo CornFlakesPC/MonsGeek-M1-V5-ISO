@@ -7,9 +7,8 @@
 fader_t bat_charge_r = {0};
 fader_t bat_charge_g = {0};
 fader_t bat_charge_b = {0};
-fader_t bat_query_faders[10]     = {0};
-uint8_t bat_query_brightness[10] = {0};
-RGB     bat_query_color          = {0};
+fader_t bat_query_faders[10] = {0};
+RGB     bat_query_color      = {0};
 
 #ifdef WIRELESS_ENABLE
 #include "wireless.h"
@@ -80,13 +79,11 @@ void bat_query_update(void) {
             uint8_t hi = lo + 10;
             if (bat >= hi) {
                 fader_set_target(&bat_query_faders[i], 255, now);
-                bat_query_brightness[i] = 255;
             } else if (bat <= lo) {
                 fader_set_target(&bat_query_faders[i], 0, now);
-                bat_query_brightness[i] = 0;
             } else {
-                fader_set_target(&bat_query_faders[i], 255, now);
-                bat_query_brightness[i] = (uint16_t)(bat - lo) * 255 / 10;
+                /* Fractional bar — the fader target IS the brightness. */
+                fader_set_target(&bat_query_faders[i], (uint16_t)(bat - lo) * 255 / 10, now);
             }
         }
     } else {

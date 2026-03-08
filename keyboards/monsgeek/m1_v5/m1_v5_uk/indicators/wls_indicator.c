@@ -5,15 +5,11 @@
 
 #ifdef WIRELESS_ENABLE
 #include "wireless.h"
-#include "module.h"
-#include "usb_main.h"
 #include "lowpower.h"
 
 static void wls_indicator_blink_cb(uint8_t idx) {
     (void)idx;
-    bool connected = (*md_getp_state() == MD_STATE_CONNECTED) ||
-                     (wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE);
-    if (connected) {
+    if (indicators_is_connected()) {
         led_wakeup();
     } else {
         /* All blinks exhausted without a connection — request sleep.
