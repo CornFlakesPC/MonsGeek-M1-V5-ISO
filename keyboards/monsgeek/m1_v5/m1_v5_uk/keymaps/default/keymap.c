@@ -98,16 +98,16 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [MAC_FN] = LAYOUT( /* Mac Function */
         _______,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  KC_MUTE,  KC_VOLD,  KC_VOLU,  _______,  RM_TOGG,
         EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
-        _______,  _______,  HS_DIR,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
+        _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
+        _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
         SYS_TOG,  _______,  _______,                      HS_BATQ,                                _______,  _______,  HS_CT_A,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
         _______,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
-        _______,  _______,  HS_DIR,   KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
+        _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
+        _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
         SYS_TOG,  GU_TOGG,  _______,                      HS_BATQ,                                _______,  _______,  HS_CT_A,  RM_SATD,  RM_VALD,  RM_SATU),
 
@@ -319,8 +319,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case HS_DIR:
             if (record->event.pressed) {
                 user_config.dir_flag = !user_config.dir_flag;
-                rgb_test_open     = hsv_to_rgb((HSV){.h = 0, .s = 0, .v = RGB_MATRIX_VAL_STEP * 5});
-                rgb_matrix_hs_indicator_set(0xFF, (RGB){rgb_test_open.r, rgb_test_open.g, rgb_test_open.b}, 250, 1);
+                if (user_config.dir_flag) {
+                    rgb_matrix_hs_indicator_set(57, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = on
+                } else {
+                    rgb_matrix_hs_indicator_set(57, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = off
+                }
                 user_config_write();
             }
             return false;
