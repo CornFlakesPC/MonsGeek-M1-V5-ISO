@@ -40,12 +40,29 @@ typedef struct {
 #define INDICATOR_BOARD_DIM   50
 
 hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
-hs_rgb_indicator_t hs_rgb_bat[HS_RGB_BAT_COUNT];
 
-/* Board dimming state — only the frame callback touches LEDs. */
-static uint8_t  board_base_val    = 0;   // user's real brightness (from EEPROM)
-static uint8_t  board_dim_current = 255; // fader: 255 = no dimming
+/* Board brightness fader state. */
+static uint8_t  board_user_val    = 0;   // user's desired brightness (set by keys/init)
+static uint8_t  board_current_val = 0;   // fader output (applied each frame)
+static uint8_t  board_indicator_dim = INDICATOR_BOARD_DIM;
 static uint32_t fade_last_time    = 0;   // timestamp for time-based fading
+
+/* Status LED faders (separate from indicators — don't dim the board). */
+static RGB      bat_charge_current = {0};
+static RGB      bat_charge_target  = {0};
+static uint8_t  caps_lock_val     = 0;
+static uint8_t  caps_lock_target  = 0;
+
+/* Battery query display (Fn+Space) — own fader array, dims the board.
+ * target[]: 0 or 255 (on/off, uniform fade rate).
+ * brightness[]: per-LED max brightness (handles fractional bars). */
+static uint8_t  bat_query_val[10]        = {0};
+static uint8_t  bat_query_target[10]     = {0};
+static uint8_t  bat_query_brightness[10] = {0};
+static RGB      bat_query_color          = {0};
+
+static inline uint8_t fade_toward(uint8_t current, uint8_t target, uint16_t elapsed_ms);
+static void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t));
 
 // Weak function declaration for user override
 __attribute__((weak)) bool hs_reset_settings_user(void);
@@ -116,13 +133,11 @@ void keyboard_post_init_kb(void) {
 
     eeconfig_confinfo_init();
 
-    /* Capture the user's EEPROM brightness as the baseline for the
-     * frame callback's dimming logic. */
-    board_base_val = rgb_matrix_get_hsv().v;
-
-    /* Restore RGB off state immediately so LEDs don't flash on boot.
-     * The frame callback will maintain val=0 going forward. */
-    if (confinfo.rgb_off) {
+    /* Capture the user's desired brightness. The fader starts at 0
+     * and will smoothly bring it up (or keep it dark if rgb_off). */
+    board_user_val    = confinfo.rgb_off ? 0 : rgb_matrix_get_hsv().v;
+    board_current_val = 0;
+    {
         HSV hsv = rgb_matrix_get_hsv();
         rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, 0);
     }
@@ -189,6 +204,16 @@ void usb_power_disconnect(void) {
 }
 
 void suspend_power_down_kb(void) {
+    /* Fade LEDs down using the same fader, blocking until done.
+     * MCU will sleep after this function returns. */
+    while (board_current_val > 0) {
+        wait_ms(5);
+        board_current_val = fade_toward(board_current_val, 0, 5);
+        HSV hsv = rgb_matrix_get_hsv();
+        rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_current_val);
+        rgb_matrix_update_pwm_buffers();
+    }
+
 #    ifdef LED_POWER_EN_PIN
     gpio_write_pin_low(LED_POWER_EN_PIN);
 #    endif
@@ -206,6 +231,9 @@ void suspend_wakeup_init_kb(void) {
 #    ifdef LED_POWER_EN_PIN
     gpio_write_pin_high(LED_POWER_EN_PIN);
 #    endif
+
+    /* Fade up from black on wake, same as boot. */
+    board_current_val = 0;
 
     wireless_devs_change(wireless_get_current_devs(), wireless_get_current_devs(), false);
     suspend_wakeup_init_user();
@@ -487,15 +515,39 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 if (!confinfo.rgb_off) {
                     confinfo.rgb_off = 1;
-                    /* Immediate visual feedback — frame callback maintains it. */
-                    HSV hsv = rgb_matrix_get_hsv();
-                    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, 0);
+                    board_user_val = 0;
                 } else {
                     confinfo.rgb_off = 0;
                     rgb_matrix_reload_from_eeprom();
-                    board_base_val = rgb_matrix_get_hsv().v;
+                    board_user_val = rgb_matrix_get_hsv().v;
+                    /* Suppress flash: keep runtime at fader's current position
+                     * so the fade-up is smooth from where we are. */
+                    HSV hsv = rgb_matrix_get_hsv();
+                    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_current_val);
                 }
                 eeconfig_confinfo_update(confinfo.raw);
+            }
+            return false;
+        } break;
+
+        /* Intercept brightness keys: update board_user_val and EEPROM only.
+         * The fader smoothly converges runtime val — no flash. */
+        case RM_VALU: {
+            if (record->event.pressed && !confinfo.rgb_off) {
+                board_user_val = (board_user_val > 255 - RGB_MATRIX_VAL_STEP)
+                    ? 255 : board_user_val + RGB_MATRIX_VAL_STEP;
+                HSV hsv = rgb_matrix_get_hsv();
+                rgb_matrix_sethsv(hsv.h, hsv.s, board_user_val);
+            }
+            return false;
+        } break;
+
+        case RM_VALD: {
+            if (record->event.pressed && !confinfo.rgb_off) {
+                board_user_val = (board_user_val < RGB_MATRIX_VAL_STEP)
+                    ? 0 : board_user_val - RGB_MATRIX_VAL_STEP;
+                HSV hsv = rgb_matrix_get_hsv();
+                rgb_matrix_sethsv(hsv.h, hsv.s, board_user_val);
             }
             return false;
         } break;
@@ -517,7 +569,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         } break;
 
         case HS_BATQ: {
-            rk_bat_req_flag = (confinfo.devs != DEVS_USB) && record->event.pressed;
+            rk_bat_req_flag = record->event.pressed;
             return false;
         } break;
 #endif
@@ -578,20 +630,21 @@ void matrix_scan_kb(void) {
 #ifdef RGB_MATRIX_ENABLE
 
 #    ifdef WIRELESS_ENABLE
-bool wls_rgb_indicator_reset        = false;
-uint32_t wls_rgb_indicator_timer    = 0x00;
-uint32_t wls_rgb_indicator_interval = 0;
-uint32_t wls_rgb_indicator_times    = 0;
-uint32_t wls_rgb_indicator_index    = 0;
-RGB wls_rgb_indicator_rgb           = {0};
+bool wls_rgb_indicator_reset = false;
+void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset);
+
+static void wls_indicator_blink_cb(uint8_t idx) {
+    (void)idx;
+    if (*md_getp_state() != MD_STATE_CONNECTED) {
+        if (!(wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE))
+            wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), wls_rgb_indicator_reset);
+    } else {
+        led_wakeup();
+    }
+}
 
 void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
-    wls_rgb_indicator_timer = timer_read32();
-
-    wls_rgb_indicator_index    = index;
-    wls_rgb_indicator_interval = interval;
-    wls_rgb_indicator_times    = times * 2;
-    wls_rgb_indicator_rgb      = rgb;
+    hs_indicator_set_internal(index, rgb, interval, times, wls_indicator_blink_cb);
 }
 
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
@@ -658,90 +711,32 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
     }
 }
 
-bool rgb_matrix_wls_indicator_cb(void) {
-    if (*md_getp_state() != MD_STATE_CONNECTED) {
-        if (!(wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE)) wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), wls_rgb_indicator_reset);
-        return true;
+static bool hs_indicator_active_for_index(uint8_t index) {
+    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+        if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].index == index)
+            return true;
     }
-
-    // refresh led
-    led_wakeup();
-
     return false;
 }
 
-void rgb_matrix_wls_indicator(void) {
-    if (wls_rgb_indicator_timer) {
-        if (timer_elapsed32(wls_rgb_indicator_timer) >= wls_rgb_indicator_interval) {
-            wls_rgb_indicator_timer = timer_read32();
 
-            if (wls_rgb_indicator_times) {
-                wls_rgb_indicator_times--;
-            }
-
-            if (wls_rgb_indicator_times <= 0) {
-                wls_rgb_indicator_timer = 0x00;
-                if (rgb_matrix_wls_indicator_cb() != true) {
-                    return;
-                }
-            }
-        }
-
-        if (wls_rgb_indicator_times % 2) {
-            rgb_matrix_set_color(wls_rgb_indicator_index, wls_rgb_indicator_rgb.g, wls_rgb_indicator_rgb.r, wls_rgb_indicator_rgb.b);
-        }
-    }
-}
-
-void rgb_matrix_hs_bat_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
-    for (int i = 0; i < HS_RGB_BAT_COUNT; i++) {
-        if (!hs_rgb_bat[i].active) {
-            hs_rgb_bat[i].active   = true;
-            hs_rgb_bat[i].timer    = timer_read32();
-            hs_rgb_bat[i].interval = interval;
-            hs_rgb_bat[i].times    = times * 2;
-            hs_rgb_bat[i].index    = index;
-            hs_rgb_bat[i].rgb      = rgb;
-            break;
-        }
-    }
-}
-
-void rgb_matrix_hs_bat(void) {
-    for (int i = 0; i < HS_RGB_BAT_COUNT; i++) {
-        if (hs_rgb_bat[i].active) {
-            if (timer_elapsed32(hs_rgb_bat[i].timer) >= hs_rgb_bat[i].interval) {
-                hs_rgb_bat[i].timer = timer_read32();
-
-                if (hs_rgb_bat[i].times) {
-                    hs_rgb_bat[i].times--;
-                }
-
-                if (hs_rgb_bat[i].times <= 0) {
-                    hs_rgb_bat[i].active = false;
-                    hs_rgb_bat[i].timer  = 0x00;
-                }
-            }
-
-            if (hs_rgb_bat[i].times % 2) {
-                rgb_matrix_set_color(hs_rgb_bat[i].index, hs_rgb_bat[i].rgb.r, hs_rgb_bat[i].rgb.g, hs_rgb_bat[i].rgb.b);
-            } else {
-                rgb_matrix_set_color(hs_rgb_bat[i].index, 0x00, 0x00, 0x00);
-            }
-        }
-    }
-}
 
 void bat_indicators(void) {
     static uint32_t battery_process_time = 0;
 
-    if (charging_state && (bat_full_flag)) {
-        battery_process_time = 0;
-    } else if (charging_state) {
-        battery_process_time = 0;
-        rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, 0x00, 0xFF, 0x00);
-    } else if (*md_getp_bat() <= BATTERY_CAPACITY_LOW) {
-        rgb_matrix_hs_bat_set(HS_MATRIX_BLINK_INDEX_BAT, (RGB){0xFF, 0x00, 0x00}, 250, 1);
+    /* Charging LED color target — faded per-channel by the frame callback.
+     * Yellow while charging, green when full, off when unplugged. */
+    if (charging_state && !bat_full_flag) {
+        bat_charge_target = (RGB){.r = 0xFF, .g = 0xFF, .b = 0x00}; // yellow
+    } else if (charging_state && bat_full_flag) {
+        bat_charge_target = (RGB){.r = 0x00, .g = 0xFF, .b = 0x00}; // green
+    } else {
+        bat_charge_target = (RGB){.r = 0x00, .g = 0x00, .b = 0x00}; // off
+    }
+
+    if (!charging_state && *md_getp_bat() <= BATTERY_CAPACITY_LOW) {
+        if (!hs_indicator_active_for_index(HS_MATRIX_BLINK_INDEX_BAT))
+            rgb_matrix_hs_indicator_set(HS_MATRIX_BLINK_INDEX_BAT, (RGB){0xFF, 0x00, 0x00}, 250, 1);
 
         if (*md_getp_bat() <= BATTERY_CAPACITY_STOP) {
             if (!battery_process_time) {
@@ -768,7 +763,7 @@ __attribute__((weak)) bool hs_reset_settings_user(void) {
     return true;
 }
 
-void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
+static void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t)) {
     // Cancel any existing indicator on the same index
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].index == index) {
@@ -779,17 +774,21 @@ void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint
 
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) {
-            hs_rgb_indicators[i].active   = true;
-            hs_rgb_indicators[i].timer    = timer_read32();
-            hs_rgb_indicators[i].interval = interval;
-            hs_rgb_indicators[i].times    = times * 2 - 1;
-            hs_rgb_indicators[i].index    = index;
-            hs_rgb_indicators[i].rgb        = rgb;
+            hs_rgb_indicators[i].active      = true;
+            hs_rgb_indicators[i].timer       = timer_read32();
+            hs_rgb_indicators[i].interval    = interval;
+            hs_rgb_indicators[i].times       = times * 2 - 1;
+            hs_rgb_indicators[i].index       = index;
+            hs_rgb_indicators[i].rgb         = rgb;
             hs_rgb_indicators[i].current_val = 0;
-            hs_rgb_indicators[i].blink_cb    = NULL;
+            hs_rgb_indicators[i].blink_cb    = cb;
             break;
         }
     }
+}
+
+void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
+    hs_indicator_set_internal(index, rgb, interval, times, NULL);
 }
 
 void rgb_matrix_hs_set_remain_time(uint8_t index, uint8_t remain_time) {
@@ -819,7 +818,7 @@ static inline uint8_t fade_toward(uint8_t current, uint8_t target, uint16_t elap
 
 /* Frame callback — the ONLY place that manipulates LED brightness/colors
  * for indicators and board dimming.  All other code just sets target values
- * (confinfo.rgb_off, hs_rgb_indicators[], board_base_val, etc.). */
+ * (confinfo.rgb_off, hs_rgb_indicators[], board_user_val, etc.). */
 void rgb_matrix_hs_indicator(void) {
     /* Compute elapsed time since last frame for time-based fading. */
     uint32_t now = timer_read32();
@@ -833,22 +832,24 @@ void rgb_matrix_hs_indicator(void) {
         if (!hs_rgb_indicators[i].active) continue;
         any_hs_active = true;
 
-        if (timer_elapsed32(hs_rgb_indicators[i].timer) >= hs_rgb_indicators[i].interval) {
+        /* interval == 0 means persistent (stays on until cancelled). */
+        if (hs_rgb_indicators[i].interval > 0 &&
+            timer_elapsed32(hs_rgb_indicators[i].timer) >= hs_rgb_indicators[i].interval) {
             hs_rgb_indicators[i].timer = timer_read32();
 
             if (hs_rgb_indicators[i].times) {
                 hs_rgb_indicators[i].times--;
             }
+        }
 
-            if (hs_rgb_indicators[i].times <= 0) {
-                /* Don't stop immediately — let current_val fade to 0 first. */
-                if (hs_rgb_indicators[i].current_val == 0) {
-                    hs_rgb_indicators[i].active = false;
-                    hs_rgb_indicators[i].timer  = 0x00;
-                    if (hs_rgb_indicators[i].blink_cb != NULL)
-                        hs_rgb_indicators[i].blink_cb(i);
-                    continue;
-                }
+        if (hs_rgb_indicators[i].times <= 0) {
+            /* Don't stop immediately — let current_val fade to 0 first. */
+            if (hs_rgb_indicators[i].current_val == 0) {
+                hs_rgb_indicators[i].active = false;
+                hs_rgb_indicators[i].timer  = 0x00;
+                if (hs_rgb_indicators[i].blink_cb != NULL)
+                    hs_rgb_indicators[i].blink_cb(i);
+                continue;
             }
         }
 
@@ -856,39 +857,27 @@ void rgb_matrix_hs_indicator(void) {
         hs_rgb_indicators[i].current_val = fade_toward(hs_rgb_indicators[i].current_val, target_val, elapsed_ms);
     }
 
-    /* --- 2. Fade board dimmer toward target ----------------------------- */
-    bool wls_active = false;
-#ifdef WIRELESS_ENABLE
-    wls_active = wls_rgb_indicator_timer != 0;
-#endif
-    bool need_dim = any_hs_active || wls_active;
-    uint8_t dim_target  = need_dim ? INDICATOR_BOARD_DIM : 255;
-    board_dim_current   = fade_toward(board_dim_current, dim_target, elapsed_ms);
+    /* --- 2. Fade board brightness toward target -------------------------- *
+     * Target pointer: points to board_indicator_dim when indicators are
+     * active (and user val is above the dim level), otherwise to
+     * board_user_val so the fader tracks the user's live setting. */
+    bool bat_query_visible = false;
+    for (uint8_t i = 0; i < 10; i++) {
+        if (bat_query_val[i] > 0 || bat_query_target[i] > 0) { bat_query_visible = true; break; }
+    }
+    bool need_dim = (any_hs_active || bat_query_visible) && board_user_val > INDICATOR_BOARD_DIM;
+    const uint8_t *brightness_target = need_dim ? &board_indicator_dim : &board_user_val;
+    board_current_val = fade_toward(board_current_val, *brightness_target, elapsed_ms);
 
-    /* --- 3. Apply board brightness -------------------------------------- *
-     * effective = base × dim / 255.  When rgb_off, base is 0.
-     * When fully restored (dim=255, !rgb_off), sync board_base_val from
-     * the runtime value so user brightness changes (VIA, RM_VALU) are
-     * picked up automatically. */
-    uint8_t base      = confinfo.rgb_off ? 0 : board_base_val;
-    uint8_t effective = (uint16_t)base * board_dim_current / 255;
+    /* --- 3. Apply brightness to the effect engine ----------------------- */
     {
         HSV hsv = rgb_matrix_get_hsv();
-        if (hsv.v != effective) {
-            rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, effective);
+        if (hsv.v != board_current_val) {
+            rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_current_val);
         }
-    }
-    if (board_dim_current == 255 && !confinfo.rgb_off) {
-        board_base_val = rgb_matrix_get_hsv().v;
     }
 
     /* --- 4. Paint indicator LEDs at full brightness --------------------- */
-#ifdef WIRELESS_ENABLE
-    if (wls_rgb_indicator_timer && (wls_rgb_indicator_times % 2)) {
-        rgb_matrix_set_color(wls_rgb_indicator_index,
-            wls_rgb_indicator_rgb.g, wls_rgb_indicator_rgb.r, wls_rgb_indicator_rgb.b);
-    }
-#endif
 
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) continue;
@@ -902,6 +891,35 @@ void rgb_matrix_hs_indicator(void) {
                 rgb_matrix_set_color_all(r, g, b);
             } else {
                 rgb_matrix_set_color(hs_rgb_indicators[i].index, r, g, b);
+            }
+        }
+    }
+
+    /* --- 5. Status LEDs (own faders, don't dim the board) --------------- */
+    bat_charge_current.r = fade_toward(bat_charge_current.r, bat_charge_target.r, elapsed_ms);
+    bat_charge_current.g = fade_toward(bat_charge_current.g, bat_charge_target.g, elapsed_ms);
+    bat_charge_current.b = fade_toward(bat_charge_current.b, bat_charge_target.b, elapsed_ms);
+    if (bat_charge_current.r | bat_charge_current.g | bat_charge_current.b) {
+        rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, bat_charge_current.r, bat_charge_current.g, bat_charge_current.b);
+    }
+
+    caps_lock_val = fade_toward(caps_lock_val, caps_lock_target, elapsed_ms);
+    if (caps_lock_val > 0) {
+        rgb_matrix_set_color(HS_RGB_INDEX_CAPS, caps_lock_val, caps_lock_val, caps_lock_val);
+    }
+
+    /* --- 6. Battery query display (dims the board, fades per-LED) ------- */
+    {
+        uint8_t mi_index[10] = RGB_MATRIX_BAT_INDEX_MAP;
+        for (uint8_t i = 0; i < 10; i++) {
+            bat_query_val[i] = fade_toward(bat_query_val[i], bat_query_target[i], elapsed_ms);
+            if (bat_query_val[i] > 0) {
+                /* Scale by both fader (uniform fade-in/out) and per-LED brightness (fractional bar). */
+                uint8_t v = (uint16_t)bat_query_val[i] * bat_query_brightness[i] / 255;
+                uint8_t r = (uint16_t)bat_query_color.r * v / 255;
+                uint8_t g = (uint16_t)bat_query_color.g * v / 255;
+                uint8_t b = (uint16_t)bat_query_color.b * v / 255;
+                rgb_matrix_set_color(mi_index[i], r, g, b);
             }
         }
     }
@@ -940,26 +958,36 @@ void lpwr_wakeup_hook(void) {
 
 void query(void) {
     if (rk_bat_req_flag) {
-#    ifdef RGBLIGHT_ENABLE
-        for (uint8_t i = 0; i < (RGB_MATRIX_LED_COUNT - RGBLED_NUM); i++) {
-            rgb_matrix_set_color(i, 0, 0, 0);
+        /* Update targets every frame for real-time display. */
+        uint8_t bat = *md_getp_bat();
+
+        if (bat >= IM_BAT_REQ_LEVEL1_VAL) {
+            bat_query_color = (RGB){IM_BAT_REQ_LEVEL1_COLOR};
+        } else if (bat >= IM_BAT_REQ_LEVEL2_VAL) {
+            bat_query_color = (RGB){IM_BAT_REQ_LEVEL2_COLOR};
+        } else {
+            bat_query_color = (RGB){IM_BAT_REQ_LEVEL3_COLOR};
         }
-#    else
-        rgb_matrix_set_color_all(0x00, 0x00, 0x00);
-#    endif
+
         for (uint8_t i = 0; i < 10; i++) {
-            uint8_t mi_index[10] = RGB_MATRIX_BAT_INDEX_MAP;
-            if ((i < (*md_getp_bat() / 10)) || (i < 1)) {
-                if (*md_getp_bat() >= (IM_BAT_REQ_LEVEL1_VAL)) {
-                    rgb_matrix_set_color(mi_index[i], IM_BAT_REQ_LEVEL1_COLOR);
-                } else if (*md_getp_bat() >= (IM_BAT_REQ_LEVEL2_VAL)) {
-                    rgb_matrix_set_color(mi_index[i], IM_BAT_REQ_LEVEL2_COLOR);
-                } else {
-                    rgb_matrix_set_color(mi_index[i], IM_BAT_REQ_LEVEL3_COLOR);
-                }
+            uint8_t lo = i * 10;
+            uint8_t hi = lo + 10;
+            if (bat >= hi) {
+                bat_query_target[i] = 255;
+                bat_query_brightness[i] = 255;
+            } else if (bat <= lo) {
+                bat_query_target[i] = 0;
+                bat_query_brightness[i] = 0;
             } else {
-                rgb_matrix_set_color(mi_index[i], 0x00, 0x00, 0x00);
+                /* Fractional bar: fades in at the same rate as full bars,
+                 * but brightness is scaled to the fractional amount. */
+                bat_query_target[i] = 255;
+                bat_query_brightness[i] = (uint16_t)(bat - lo) * 255 / 10;
             }
+        }
+    } else if (!rk_bat_req_flag) {
+        for (uint8_t i = 0; i < 10; i++) {
+            bat_query_target[i] = 0;
         }
     }
 }
@@ -990,8 +1018,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         ee_clr_timer = 0;
     }
 
-    if (host_keyboard_led_state().caps_lock)
-        rgb_matrix_set_color(HS_RGB_INDEX_CAPS, 0xFF, 0xFF, 0xFF);
+    caps_lock_target = host_keyboard_led_state().caps_lock ? 255 : 0;
 
 #ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_rgblight(led_min, led_max) != true) {
@@ -1000,9 +1027,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 #endif
 
 #ifdef WIRELESS_ENABLE
-    rgb_matrix_wls_indicator();
     if (enable_bat_indicators && !inqbat_flag) {
-        rgb_matrix_hs_bat();
         bat_indicators();
         bat_indicator_cnt = timer_read32();
     }
@@ -1013,7 +1038,6 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
             bat_indicator_cnt     = timer_read32();
         }
     }
-
 #endif
 
     rgb_matrix_hs_indicator();

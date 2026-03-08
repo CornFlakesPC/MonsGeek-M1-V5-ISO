@@ -134,7 +134,7 @@
             "typing_heatmap": true
         },
         "default": {
-            "animation": "band_pinwheel_val",
+            "animation": "solid_color",
             "hue": 234,
             "sat": 255,
             "speed": 50,
