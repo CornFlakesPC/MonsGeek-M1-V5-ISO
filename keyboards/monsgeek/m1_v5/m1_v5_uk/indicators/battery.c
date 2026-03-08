@@ -4,10 +4,10 @@
 #include "battery.h"
 #include "indicators.h"
 
-RGB     bat_charge_current = {0};
-RGB     bat_charge_target  = {0};
-uint8_t bat_query_val[10]        = {0};
-uint8_t bat_query_target[10]     = {0};
+fader_t bat_charge_r = {0};
+fader_t bat_charge_g = {0};
+fader_t bat_charge_b = {0};
+fader_t bat_query_faders[10]     = {0};
 uint8_t bat_query_brightness[10] = {0};
 RGB     bat_query_color          = {0};
 
@@ -23,15 +23,22 @@ extern bool rk_bat_req_flag;
 
 void bat_indicators(void) {
     static uint32_t battery_process_time = 0;
+    uint32_t now = timer_read32();
 
     /* Charging LED color target — faded per-channel by the frame callback.
      * Yellow while charging, green when full, off when unplugged. */
     if (charging_state && !bat_full_flag) {
-        bat_charge_target = (RGB){.r = 0xFF, .g = 0xFF, .b = 0x00};
+        fader_set_target(&bat_charge_r, 0xFF, now);
+        fader_set_target(&bat_charge_g, 0xFF, now);
+        fader_set_target(&bat_charge_b, 0x00, now);
     } else if (charging_state && bat_full_flag) {
-        bat_charge_target = (RGB){.r = 0x00, .g = 0xFF, .b = 0x00};
+        fader_set_target(&bat_charge_r, 0x00, now);
+        fader_set_target(&bat_charge_g, 0xFF, now);
+        fader_set_target(&bat_charge_b, 0x00, now);
     } else {
-        bat_charge_target = (RGB){.r = 0x00, .g = 0x00, .b = 0x00};
+        fader_set_target(&bat_charge_r, 0x00, now);
+        fader_set_target(&bat_charge_g, 0x00, now);
+        fader_set_target(&bat_charge_b, 0x00, now);
     }
 
     if (!charging_state && *md_getp_bat() <= BATTERY_CAPACITY_LOW) {
@@ -55,6 +62,8 @@ void bat_indicators(void) {
 }
 
 void bat_query_update(void) {
+    uint32_t now = timer_read32();
+
     if (rk_bat_req_flag) {
         uint8_t bat = *md_getp_bat();
 
@@ -70,19 +79,19 @@ void bat_query_update(void) {
             uint8_t lo = i * 10;
             uint8_t hi = lo + 10;
             if (bat >= hi) {
-                bat_query_target[i] = 255;
+                fader_set_target(&bat_query_faders[i], 255, now);
                 bat_query_brightness[i] = 255;
             } else if (bat <= lo) {
-                bat_query_target[i] = 0;
+                fader_set_target(&bat_query_faders[i], 0, now);
                 bat_query_brightness[i] = 0;
             } else {
-                bat_query_target[i] = 255;
+                fader_set_target(&bat_query_faders[i], 255, now);
                 bat_query_brightness[i] = (uint16_t)(bat - lo) * 255 / 10;
             }
         }
     } else {
         for (uint8_t i = 0; i < 10; i++) {
-            bat_query_target[i] = 0;
+            fader_set_target(&bat_query_faders[i], 0, now);
         }
     }
 }

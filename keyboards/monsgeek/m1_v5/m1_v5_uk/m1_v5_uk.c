@@ -26,8 +26,6 @@ typedef union {
 } confinfo_t;
 confinfo_t confinfo;
 
-/* Caps lock target — written here, faded in the indicators frame callback. */
-extern uint8_t caps_lock_target;
 
 // Weak function declaration for user override
 __attribute__((weak)) bool hs_reset_settings_user(void);
@@ -172,20 +170,18 @@ void suspend_power_down_kb(void) {
      * triggers wakeup and the fader brings brightness back up. */
     fader_set_suspending(true);
 
-    /* Run one fade step manually — the frame callback doesn't run
-     * during suspend, so we push the brightness directly. */
-    static uint32_t spd_last = 0;
+    /* The frame callback doesn't run during suspend, so drive the board
+     * fader directly.  fader_set_target + fader_update handle timing. */
     uint32_t now = timer_read32();
-    uint16_t elapsed = spd_last ? timer_elapsed32(spd_last) : 1;
-    spd_last = now;
+    fader_t *board = fader_get_board();
+    fader_set_target(board, 0, now);
+    fader_update(board, now);
 
-    uint8_t val = fade_toward(fader_get_board_current_val(), 0, elapsed);
-    fader_set_board_current_val(val);
     HSV hsv = rgb_matrix_get_hsv();
-    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, val);
+    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board->value);
     rgb_matrix_update_pwm_buffers();
 
-    if (val == 0) {
+    if (board->value == 0) {
         gpio_write_pin_low(LED_POWER_EN_PIN);
         gpio_write_pin_low(HS_LED_BOOSTING_PIN);
     }
@@ -269,14 +265,14 @@ bool lpwr_is_allow_presleep_hook(void) {
 
     /* Wait for all faders to reach zero before allowing sleep. */
     if (fader_get_board_current_val() > 0) return false;
-    if (bat_charge_current.r | bat_charge_current.g | bat_charge_current.b) return false;
-    extern uint8_t caps_lock_val;
-    if (caps_lock_val > 0) return false;
+    if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value) return false;
+    extern fader_t caps_lock_fader;
+    if (caps_lock_fader.value > 0) return false;
     for (uint8_t i = 0; i < 10; i++) {
-        if (bat_query_val[i] > 0) return false;
+        if (bat_query_faders[i].value > 0) return false;
     }
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
-        if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].current_val > 0) return false;
+        if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].fader.value > 0) return false;
     }
 
     /* Fade complete — cut power before sleep. */
@@ -750,7 +746,6 @@ void lpwr_wakeup_hook(void) {
     /* Reset fader for smooth fade-up from black. */
     fader_set_suspending(false);
     fader_set_board_current_val(0);
-    fader_reset_timestamp();
 
     /* Power pins on — frame callback takes over management from here. */
     gpio_write_pin_high(LED_POWER_EN_PIN);
@@ -778,7 +773,6 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         ee_clr_timer = 0;
     }
 
-    caps_lock_target = host_keyboard_led_state().caps_lock ? 255 : 0;
 
 #ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_rgblight(led_min, led_max) != true) {

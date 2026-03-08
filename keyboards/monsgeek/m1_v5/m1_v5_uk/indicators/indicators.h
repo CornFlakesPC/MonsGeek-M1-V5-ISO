@@ -13,7 +13,7 @@ typedef struct {
     uint32_t times;
     uint8_t index;
     RGB rgb;
-    uint8_t current_val;
+    fader_t fader;
     void (*blink_cb)(uint8_t);
 } hs_rgb_indicator_t;
 

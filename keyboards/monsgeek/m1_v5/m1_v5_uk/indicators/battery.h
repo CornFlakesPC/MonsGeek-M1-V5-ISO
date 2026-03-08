@@ -4,14 +4,15 @@
 #pragma once
 
 #include "quantum.h"
+#include "fader.h"
 
-/* Charging LED fader state (yellow→green→off). */
-extern RGB bat_charge_current;
-extern RGB bat_charge_target;
+/* Charging LED fader state (yellow→green→off), one fader per channel. */
+extern fader_t bat_charge_r;
+extern fader_t bat_charge_g;
+extern fader_t bat_charge_b;
 
 /* Battery query display (Fn+Space). */
-extern uint8_t bat_query_val[10];
-extern uint8_t bat_query_target[10];
+extern fader_t bat_query_faders[10];
 extern uint8_t bat_query_brightness[10];
 extern RGB     bat_query_color;
 
