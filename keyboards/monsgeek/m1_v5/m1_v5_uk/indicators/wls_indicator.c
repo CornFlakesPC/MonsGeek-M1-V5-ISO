@@ -26,11 +26,14 @@ void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uin
             continue;
 
         if (hs_rgb_indicators[i].index == index) {
-            /* Same device — already blinking on this LED, don't restart.
-             * This prevents phase resets from redundant calls (e.g.
-             * hs_modeio_detection + suspend_wakeup_init both triggering
-             * wireless_devs_change_kb for the same device). */
-            return;
+            /* Same device — only skip if the interval matches.  A different
+             * interval means a mode change (e.g. normal → pairing), which
+             * needs to restart the indicator with faster blinks. */
+            if (hs_rgb_indicators[i].interval == interval)
+                return;
+            hs_rgb_indicators[i].times    = 0;
+            hs_rgb_indicators[i].blink_cb = NULL;
+            break;
         }
 
         /* Different device — fade the old indicator out smoothly.

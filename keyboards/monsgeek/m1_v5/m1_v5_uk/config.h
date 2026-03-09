@@ -14,10 +14,14 @@
 #define HS_RGB_INDICATOR_COUNT              99
 #define HS_RGB_BAT_COUNT                    1
 
-/* Device Connection RGB Indicator Light Index And Color */
-#define HS_RGB_BLINK_INDEX_BT1              48
-#define HS_RGB_BLINK_INDEX_BT2              47
-#define HS_RGB_BLINK_INDEX_BT3              46
+
+/* Device Connection RGB Indicator Light Index And Color
+ * Mapped to Q(BT1) W(BT2) E(BT3) R(BT4) T(BT5) Y(2G4) U(USB) */
+#define HS_RGB_BLINK_INDEX_BT1              50
+#define HS_RGB_BLINK_INDEX_BT2              49
+#define HS_RGB_BLINK_INDEX_BT3              48
+#define HS_RGB_BLINK_INDEX_BT4              47
+#define HS_RGB_BLINK_INDEX_BT5              46
 #define HS_RGB_BLINK_INDEX_2G4              45
 #define HS_RGB_BLINK_INDEX_WIN              80
 #define HS_RGB_BLINK_INDEX_MAC              81
@@ -26,12 +30,16 @@
 #define HS_LBACK_COLOR_BT1                  RGB_CYAN
 #define HS_LBACK_COLOR_BT2                  RGB_CYAN
 #define HS_LBACK_COLOR_BT3                  RGB_CYAN
+#define HS_LBACK_COLOR_BT4                  RGB_CYAN
+#define HS_LBACK_COLOR_BT5                  RGB_CYAN
 #define HS_LBACK_COLOR_2G4                  RGB_GREEN
 #define HS_LBACK_COLOR_USB                  RGB_WHITE
 
 #define HS_PAIR_COLOR_BT1                   RGB_CYAN
 #define HS_PAIR_COLOR_BT2                   RGB_CYAN
 #define HS_PAIR_COLOR_BT3                   RGB_CYAN
+#define HS_PAIR_COLOR_BT4                   RGB_CYAN
+#define HS_PAIR_COLOR_BT5                   RGB_CYAN
 #define HS_PAIR_COLOR_2G4                   RGB_GREEN
 #define HS_PAIR_COLOR_USB                   RGB_WHITE
 
@@ -69,9 +77,12 @@
  * When a device is selected but not yet connected, the indicator LED blinks
  * this many times.  When the sequence finishes without a connection, the
  * board fades to black and enters low-power sleep.  If the device connects
- * mid-sequence the remaining blinks are cancelled immediately. */
+ * mid-sequence the remaining blinks are cancelled immediately.
+ * Pairing mode (long-press) gets a higher count since the user is actively
+ * waiting for the host to discover the keyboard. */
 #define HS_USB_BLINK_COUNT                  6
-#define HS_WLS_BLINK_COUNT                  13
+#define HS_WLS_BLINK_COUNT                  12
+#define HS_WLS_PAIR_BLINK_COUNT             75
 
 /* Encoder */
 #define ENCODER_MAP_KEY_DELAY               1

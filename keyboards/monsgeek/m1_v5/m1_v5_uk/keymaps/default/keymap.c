@@ -96,7 +96,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [MAC_FN] = LAYOUT( /* Mac Function */
         _______,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  KC_MUTE,  KC_VOLD,  KC_VOLU,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
-        _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
+        _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  _______,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
@@ -104,7 +104,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [WIN_FN] = LAYOUT( /* Windows Function */
         _______,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
-        _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
+        _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  GU_TOGG,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
@@ -586,11 +586,13 @@ static void fn_overlay_help(void) {
     fn_set(9,  FN_CLR_INTERNAL);  /* RM_PREV */
 
     /* Row 2: connectivity + system */
-    fn_set(48, FN_CLR_INTERNAL);  /* BT1 */
-    fn_set(47, FN_CLR_INTERNAL);  /* BT2 */
-    fn_set(46, FN_CLR_INTERNAL);  /* BT3 */
-    fn_set(45, FN_CLR_INTERNAL);  /* 2.4G */
-    fn_set(44, FN_CLR_INTERNAL);  /* USB */
+    fn_set(50, FN_CLR_INTERNAL);  /* BT1 (Q) */
+    fn_set(49, FN_CLR_INTERNAL);  /* BT2 (W) */
+    fn_set(48, FN_CLR_INTERNAL);  /* BT3 (E) */
+    fn_set(47, FN_CLR_INTERNAL);  /* BT4 (R) */
+    fn_set(46, FN_CLR_INTERNAL);  /* BT5 (T) */
+    fn_set(45, FN_CLR_INTERNAL);  /* 2.4G (Y) */
+    fn_set(44, FN_CLR_INTERNAL);  /* USB (U) */
     fn_set(43, FN_CLR_HOST);      /* Insert */
     fn_set(41, FN_CLR_HOST);      /* Print Screen */
     fn_set(8,  FN_CLR_INTERNAL);  /* RM_SPDU */

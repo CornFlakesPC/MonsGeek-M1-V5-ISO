@@ -23,23 +23,23 @@
 #endif
 
 #ifndef MD_BT1_NAME
-#    define MD_BT1_NAME MANUFACTURER " " PRODUCT " – ❶"
+#    define MD_BT1_NAME MANUFACTURER " " PRODUCT " - #1"
 #endif
 
 #ifndef MD_BT2_NAME
-#    define MD_BT2_NAME MANUFACTURER " " PRODUCT " – ❷"
+#    define MD_BT2_NAME MANUFACTURER " " PRODUCT " - #2"
 #endif
 
 #ifndef MD_BT3_NAME
-#    define MD_BT3_NAME MANUFACTURER " " PRODUCT " – ❸"
+#    define MD_BT3_NAME MANUFACTURER " " PRODUCT " - #3"
 #endif
 
 #ifndef MD_BT4_NAME
-#    define MD_BT4_NAME MANUFACTURER " " PRODUCT " – ❹"
+#    define MD_BT4_NAME MANUFACTURER " " PRODUCT " - #4"
 #endif
 
 #ifndef MD_BT5_NAME
-#    define MD_BT5_NAME MANUFACTURER " " PRODUCT " – ❺"
+#    define MD_BT5_NAME MANUFACTURER " " PRODUCT " - #5"
 #endif
 
 #ifndef MD_DONGLE_MANUFACTURER
@@ -47,7 +47,7 @@
 #endif
 
 #ifndef MD_DONGLE_PRODUCT
-#    define MD_DONGLE_PRODUCT PRODUCT " Dongle"
+#    define MD_DONGLE_PRODUCT PRODUCT " - Dongle"
 #endif
 
 #ifndef MD_RAW_SIZE
