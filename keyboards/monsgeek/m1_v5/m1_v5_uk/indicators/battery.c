@@ -24,13 +24,24 @@ void bat_indicators(void) {
     static uint32_t battery_process_time = 0;
     uint32_t now = timer_read32();
 
+    /* Latch the "full" state: once the charger reports full, stay there
+     * until the cable is disconnected.  This prevents the indicator from
+     * stuttering when the charger oscillates at the end of the cycle. */
+    static bool latched_full = false;
+    if (!charging_state) {
+        latched_full = false;
+    } else if (bat_full_flag) {
+        latched_full = true;
+    }
+
     /* Charging LED color target — faded per-channel by the frame callback.
-     * Yellow while charging, green when full, off when unplugged. */
-    if (charging_state && !bat_full_flag) {
+     * Yellow while charging, green when full (or off in USB-only mode). */
+    extern bool dip_usb_only;
+    if (charging_state && !latched_full) {
         fader_set_target(&bat_charge_r, 0xFF, now);
         fader_set_target(&bat_charge_g, 0xFF, now);
         fader_set_target(&bat_charge_b, 0x00, now);
-    } else if (charging_state && bat_full_flag) {
+    } else if (charging_state && latched_full && !dip_usb_only) {
         fader_set_target(&bat_charge_r, 0x00, now);
         fader_set_target(&bat_charge_g, 0xFF, now);
         fader_set_target(&bat_charge_b, 0x00, now);

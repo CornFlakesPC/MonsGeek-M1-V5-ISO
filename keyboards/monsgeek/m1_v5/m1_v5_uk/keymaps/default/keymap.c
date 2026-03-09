@@ -644,9 +644,13 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
     return true;
 }
 
+/* DIP switch middle position = USB power only (neither pin active).
+ * Read by the battery indicator to hide the "fully charged" LED. */
+bool dip_usb_only = false;
+
 bool dip_switch_update_mask_user(uint32_t state) {
-    /* DIP switch controls battery power only (up/down = battery on,
-     * middle = USB power only).  Mac/Win is a software toggle via SYS_TOG. */
-    (void)state;
+    bool up   = state & (1UL << 0);
+    bool down = state & (1UL << 1);
+    dip_usb_only = !up && !down;
     return true;
 }
