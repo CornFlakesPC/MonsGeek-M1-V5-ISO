@@ -50,9 +50,6 @@ void user_config_write(void) {
     eeconfig_update_user(user_config.raw);
 }
 
-void rgb_blink_dir(void) {
-    rgb_matrix_hs_indicator_set(0xFF, (RGB){0, 0, 0}, 250, 1);
-}
 
 enum layers {
     BASE = 0,
@@ -102,7 +99,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
-        SYS_TOG,  _______,  _______,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  _______,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
         _______,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
@@ -110,7 +107,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
         _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
-        SYS_TOG,  GU_TOGG,  _______,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  GU_TOGG,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [XTRA] = LAYOUT( /* Extra */
         QK_BOOT,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  EE_CLR,   _______,
@@ -217,7 +214,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     keymap_config.swap_ralt_rgui = false;
                 }
                 user_config_write();
-                rgb_blink_dir();
             }
             return false;
 
@@ -535,7 +531,7 @@ static void fn_toggle(uint8_t led, bool state) {
 static void fn_overlay_status(void) {
     fn_toggle(57, user_config.dir_flag);          /* game mode */
     fn_toggle(71, keymap_config.nkro);            /* NKRO */
-    fn_toggle(79, user_config.is_mac_mode);       /* Mac/Win */
+    fn_toggle(81, user_config.is_mac_mode);       /* Mac/Win */
     if (!user_config.is_mac_mode) {
         fn_toggle(80, !keymap_config.no_gui);     /* GUI lock (Win only) */
     }
@@ -592,9 +588,9 @@ static void fn_overlay_help(void) {
     fn_set(6,  FN_CLR_INTERNAL);  /* RM_NEXT */
 
     /* Row 5 */
-    fn_set(79, FN_CLR_INTERNAL);  /* SYS_TOG */
-    if (layer_state_is(WIN_FN)) {
-        fn_set(80, FN_CLR_INTERNAL);  /* GU_TOGG */
+    fn_set(81, FN_CLR_INTERNAL);  /* SYS_TOG */
+    if (!user_config.is_mac_mode) {
+        fn_set(80, FN_CLR_INTERNAL);  /* GU_TOGG (Win only) */
     }
     fn_set(0,  FN_CLR_INTERNAL);  /* FN_HELP (self) */
     fn_set(2,  FN_CLR_INTERNAL);  /* FN_STAT */
@@ -614,17 +610,11 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
         return true;
     }
 
-    /* Clear stale colors only when switching between active overlay modes,
-     * not on deactivation — the fader needs the existing colors for a
-     * smooth fade-out when the overlay key is released. */
-    {
-        static uint8_t last_mode = 0;
-        uint8_t mode = fn_stat_held ? 1 : (fn_help_held ? 2 : 0);
-        if (mode != last_mode && mode != 0) {
-            indicators_restart_layer();
-        }
-        last_mode = mode;
-    }
+    /* Clear targets each frame, then repaint the active overlay.
+     * Per-LED interpolation in the frame callback smoothly transitions
+     * layer_current toward these targets — handles add, remove, and
+     * recolor of individual LEDs without snapping. */
+    indicators_clear_layer();
 
     if (fn_stat_held) {
         fn_overlay_status();

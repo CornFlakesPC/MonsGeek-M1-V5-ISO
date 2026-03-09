@@ -16,17 +16,16 @@ hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
 /* Caps lock fader (status LED, doesn't dim the board). */
 fader_t caps_lock_fader = {0};
 
-/* Layer overlay — per-LED colors with a shared fader for fade-in/out.
- * layer_requested tracks whether the layer SHOULD be shown (Fn held).
- * The frame callback suppresses the overlay while blink indicators are
- * active, then restores it automatically when they finish.
+/* Layer overlay — per-LED color targets with per-LED interpolation.
+ * layer_target[]: set by the overlay function each frame (zeroed first).
+ * layer_current[]: interpolated toward target each frame per-channel.
+ * layer_fader: global brightness (fade-in/out when overlay shows/hides).
  *
- * Two color buffers enable crossfading between overlay modes: the
- * outgoing colors fade out while the incoming colors fade in. */
-static RGB     layer_colors[RGB_MATRIX_LED_COUNT] = {0};
+ * Per-LED interpolation means adding, removing, or recoloring individual
+ * LEDs all fade smoothly without needing crossfade buffers. */
+static RGB     layer_target[RGB_MATRIX_LED_COUNT] = {0};
+static RGB     layer_current[RGB_MATRIX_LED_COUNT] = {0};
 static fader_t layer_fader = {0};
-static RGB     layer_prev[RGB_MATRIX_LED_COUNT] = {0};
-static fader_t layer_prev_fader = {0};
 static bool    layer_requested = false;
 
 extern bool charging_state;
@@ -45,7 +44,7 @@ void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_
      * fades out smoothly before the blink starts.  Otherwise start
      * bright (odd times) for immediate response. */
     bool led_is_lit = (index < RGB_MATRIX_LED_COUNT && layer_fader.value > 0 &&
-                       (layer_colors[index].r || layer_colors[index].g || layer_colors[index].b));
+                       (layer_current[index].r || layer_current[index].g || layer_current[index].b));
 
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) {
@@ -101,11 +100,11 @@ bool indicators_any_blink_active(void) {
 
 void indicators_set_layer_key(uint8_t led, RGB color) {
     if (led < RGB_MATRIX_LED_COUNT)
-        layer_colors[led] = color;
+        layer_target[led] = color;
 }
 
 void indicators_clear_layer(void) {
-    memset(layer_colors, 0, sizeof(layer_colors));
+    memset(layer_target, 0, sizeof(layer_target));
 }
 
 void indicators_show_layer(void) {
@@ -117,14 +116,9 @@ void indicators_hide_layer(void) {
 }
 
 void indicators_restart_layer(void) {
-    /* Crossfade: copy current colors to the outgoing buffer and start
-     * fading them out, then clear the incoming buffer for new colors
-     * which will fade in from zero. */
-    uint32_t now = timer_read32();
-    memcpy(layer_prev, layer_colors, sizeof(layer_colors));
-    fader_snap(&layer_prev_fader, layer_fader.value);
-    fader_set_target(&layer_prev_fader, 0, now);
-    memset(layer_colors, 0, sizeof(layer_colors));
+    /* Reset per-LED interpolation state so all colors fade in fresh. */
+    memset(layer_current, 0, sizeof(layer_current));
+    memset(layer_target, 0, sizeof(layer_target));
     fader_snap(&layer_fader, 0);
 }
 
@@ -141,7 +135,11 @@ bool indicators_is_connected(void) {
  * for indicators and board dimming.  All other code just sets target values
  * (confinfo.rgb_off, hs_rgb_indicators[], board_user_val, etc.). */
 void rgb_matrix_hs_indicator(void) {
+    static uint32_t last_time = 0;
     uint32_t now = timer_read32();
+    uint16_t elapsed_ms = last_time ? (uint16_t)(now - last_time) : 1;
+    last_time = now;
+
     bool     suspending    = fader_is_suspending();
     uint8_t  board_user    = fader_get_board_user_val();
     bool     layer_visible = (layer_fader.value > 0 || layer_fader.target > 0);
@@ -218,20 +216,35 @@ void rgb_matrix_hs_indicator(void) {
      * toggle, game mode, connection indicators, etc.).  The battery query
      * coexists with the layer overlay (they use different LEDs). */
     bool other_active = any_hs_active;
-    uint8_t layer_target = (layer_requested && !other_active && !suspending) ? 255 : 0;
-    fader_set_target(&layer_fader, layer_target, now);
+    uint8_t layer_brightness = (layer_requested && !other_active && !suspending) ? 255 : 0;
+    fader_set_target(&layer_fader, layer_brightness, now);
     fader_update(&layer_fader, now);
 
-    /* Outgoing crossfade buffer. */
-    if (suspending) fader_set_target(&layer_prev_fader, 0, now);
-    fader_update(&layer_prev_fader, now);
-    bool prev_visible = (layer_prev_fader.value > 0);
-    if (!prev_visible) memset(layer_prev, 0, sizeof(layer_prev));
-
-    layer_visible = (layer_fader.value > 0 || layer_fader.target > 0 || prev_visible);
-    if (!layer_visible && !layer_requested) {
-        memset(layer_colors, 0, sizeof(layer_colors));
+    /* Per-LED color interpolation: each channel steps toward its target.
+     * This handles add, remove, and recolor of individual LEDs smoothly. */
+    {
+        uint16_t step = (uint16_t)255 * elapsed_ms / INDICATOR_FADE_MS;
+        if (step < 1) step = 1;
+        if (step > 255) step = 255;
+        for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
+            RGB *c = &layer_current[i];
+            RGB *t = &layer_target[i];
+            if (c->r != t->r) c->r += (t->r > c->r) ? ((t->r - c->r > step) ? step : t->r - c->r)
+                                                       : -((c->r - t->r > step) ? step : c->r - t->r);
+            if (c->g != t->g) c->g += (t->g > c->g) ? ((t->g - c->g > step) ? step : t->g - c->g)
+                                                       : -((c->g - t->g > step) ? step : c->g - t->g);
+            if (c->b != t->b) c->b += (t->b > c->b) ? ((t->b - c->b > step) ? step : t->b - c->b)
+                                                       : -((c->b - t->b > step) ? step : c->b - t->b);
+        }
     }
+
+    /* Check if any per-LED color is non-zero. */
+    bool any_layer_color = false;
+    for (int i = 0; i < RGB_MATRIX_LED_COUNT && !any_layer_color; i++) {
+        if (layer_current[i].r || layer_current[i].g || layer_current[i].b)
+            any_layer_color = true;
+    }
+    layer_visible = (layer_fader.value > 0 || layer_fader.target > 0) && any_layer_color;
 
     /* Board dims when ANY indicator (including the layer overlay) is active. */
     uint8_t board_target;
@@ -273,25 +286,15 @@ void rgb_matrix_hs_indicator(void) {
         }
     }
 
-    /* --- 5. Layer overlay LEDs (crossfade: outgoing then incoming) ------ */
-    if (prev_visible) {
-        uint8_t pv = layer_prev_fader.value;
-        for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
-            if (layer_prev[i].r || layer_prev[i].g || layer_prev[i].b) {
-                uint8_t r = (uint16_t)layer_prev[i].r * pv / 255;
-                uint8_t g = (uint16_t)layer_prev[i].g * pv / 255;
-                uint8_t b = (uint16_t)layer_prev[i].b * pv / 255;
-                rgb_matrix_set_color(i, r, g, b);
-            }
-        }
-    }
-    if (layer_fader.value > 0) {
+    /* --- 5. Layer overlay LEDs (per-LED interpolated colors) ------------ */
+    if (layer_visible) {
         uint8_t lv = layer_fader.value;
         for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
-            if (layer_colors[i].r || layer_colors[i].g || layer_colors[i].b) {
-                uint8_t r = (uint16_t)layer_colors[i].r * lv / 255;
-                uint8_t g = (uint16_t)layer_colors[i].g * lv / 255;
-                uint8_t b = (uint16_t)layer_colors[i].b * lv / 255;
+            RGB *c = &layer_current[i];
+            if (c->r || c->g || c->b) {
+                uint8_t r = (uint16_t)c->r * lv / 255;
+                uint8_t g = (uint16_t)c->g * lv / 255;
+                uint8_t b = (uint16_t)c->b * lv / 255;
                 rgb_matrix_set_color(i, r, g, b);
             }
         }
