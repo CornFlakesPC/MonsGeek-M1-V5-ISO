@@ -27,21 +27,13 @@
 #define HS_RGB_BLINK_INDEX_MAC              81
 #define HS_RGB_BLINK_INDEX_USB              44
 
-#define HS_LBACK_COLOR_BT1                  RGB_CYAN
-#define HS_LBACK_COLOR_BT2                  RGB_CYAN
-#define HS_LBACK_COLOR_BT3                  RGB_CYAN
-#define HS_LBACK_COLOR_BT4                  RGB_CYAN
-#define HS_LBACK_COLOR_BT5                  RGB_CYAN
-#define HS_LBACK_COLOR_2G4                  RGB_GREEN
-#define HS_LBACK_COLOR_USB                  RGB_WHITE
-
-#define HS_PAIR_COLOR_BT1                   RGB_CYAN
-#define HS_PAIR_COLOR_BT2                   RGB_CYAN
-#define HS_PAIR_COLOR_BT3                   RGB_CYAN
-#define HS_PAIR_COLOR_BT4                   RGB_CYAN
-#define HS_PAIR_COLOR_BT5                   RGB_CYAN
-#define HS_PAIR_COLOR_2G4                   RGB_GREEN
-#define HS_PAIR_COLOR_USB                   RGB_WHITE
+#define HS_COLOR_BT1                        RGB_CYAN
+#define HS_COLOR_BT2                        RGB_CYAN
+#define HS_COLOR_BT3                        RGB_CYAN
+#define HS_COLOR_BT4                        RGB_CYAN
+#define HS_COLOR_BT5                        RGB_CYAN
+#define HS_COLOR_2G4                        RGB_GREEN
+#define HS_COLOR_USB                        RGB_WHITE
 
 /* Battery */
 #define BATTERY_CAPACITY_LOW                15

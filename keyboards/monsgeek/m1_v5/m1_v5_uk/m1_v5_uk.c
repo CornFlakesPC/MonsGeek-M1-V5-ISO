@@ -703,51 +703,51 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
     switch (new_devs) {
         case DEVS_USB: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_LBACK_COLOR_USB}, 200, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_COLOR_USB}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_PAIR_COLOR_USB}, 500, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_COLOR_USB}, 500, blinks);
             }
         } break;
         case DEVS_BT1: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_LBACK_COLOR_BT1}, 200, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_COLOR_BT1}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_PAIR_COLOR_BT1}, 500, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_COLOR_BT1}, 500, blinks);
             }
         } break;
         case DEVS_BT2: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_LBACK_COLOR_BT2}, 200, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_COLOR_BT2}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_PAIR_COLOR_BT2}, 500, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_COLOR_BT2}, 500, blinks);
             }
         } break;
         case DEVS_BT3: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_LBACK_COLOR_BT3}, 200, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_COLOR_BT3}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_PAIR_COLOR_BT3}, 500, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_COLOR_BT3}, 500, blinks);
             }
         } break;
         case DEVS_BT4: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT4, (RGB){HS_LBACK_COLOR_BT4}, 200, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT4, (RGB){HS_COLOR_BT4}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT4, (RGB){HS_PAIR_COLOR_BT4}, 500, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT4, (RGB){HS_COLOR_BT4}, 500, blinks);
             }
         } break;
         case DEVS_BT5: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT5, (RGB){HS_LBACK_COLOR_BT5}, 200, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT5, (RGB){HS_COLOR_BT5}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT5, (RGB){HS_PAIR_COLOR_BT5}, 500, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT5, (RGB){HS_COLOR_BT5}, 500, blinks);
             }
         } break;
         case DEVS_2G4: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_LBACK_COLOR_2G4}, 200, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_COLOR_2G4}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_LBACK_COLOR_2G4}, 500, blinks);
+                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_COLOR_2G4}, 500, blinks);
             }
         } break;
         default:

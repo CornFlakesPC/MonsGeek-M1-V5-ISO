@@ -39,15 +39,13 @@ void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_
         }
     }
 
-    /* Check if the layer overlay is active on this LED (or will be soon).
+    /* Check if the layer overlay is currently showing this specific LED.
      * If so, start with a dark phase (even times) so the overlay color
      * fades out smoothly before the blink starts.  Otherwise start
-     * bright (odd times) for immediate response.
-     * When the overlay is requested, upcoming content may not be in
-     * layer_current yet (interpolation lag), so assume lit. */
+     * bright (odd times) for immediate response. */
     bool led_is_lit = (index < RGB_MATRIX_LED_COUNT && layer_fader.value > 0 &&
-                       (layer_requested ||
-                        layer_current[index].r || layer_current[index].g || layer_current[index].b));
+                       (layer_current[index].r || layer_current[index].g || layer_current[index].b ||
+                        layer_target[index].r  || layer_target[index].g  || layer_target[index].b));
 
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) {

@@ -12,6 +12,9 @@
 #include QMK_KEYBOARD_H
 #include "rgb_record/rgb_record.h"
 #include "config.h"
+#ifdef WIRELESS_ENABLE
+#include "wireless.h"
+#endif
 
 // RGB record variables
 static uint32_t rec_time;
@@ -546,14 +549,29 @@ static void fn_toggle(uint8_t led, bool state) {
     else       fn_set(led, FN_CLR_OFF);
 }
 
-/* Status overlay (Fn + RCtrl): shows toggle states. */
+/* Status overlay (Fn + RCtrl): shows toggle states + active device. */
 static void fn_overlay_status(void) {
     fn_toggle(57, user_config.dir_flag);          /* game mode */
     fn_toggle(71, keymap_config.nkro);            /* NKRO */
     fn_toggle(81, user_config.is_mac_mode);       /* Mac/Win */
     if (!user_config.is_mac_mode) {
-        fn_toggle(80, !keymap_config.no_gui);     /* GUI lock (Win only) */
+        fn_toggle(80, !keymap_config.no_gui);     /* Win Lock (Win only) */
     }
+
+    /* Highlight the active connection device using its indicator color. */
+#ifdef WIRELESS_ENABLE
+    switch (wireless_get_current_devs()) {
+        case DEVS_BT1: fn_set(HS_RGB_BLINK_INDEX_BT1, HS_COLOR_BT1); break;
+        case DEVS_BT2: fn_set(HS_RGB_BLINK_INDEX_BT2, HS_COLOR_BT2); break;
+        case DEVS_BT3: fn_set(HS_RGB_BLINK_INDEX_BT3, HS_COLOR_BT3); break;
+        case DEVS_BT4: fn_set(HS_RGB_BLINK_INDEX_BT4, HS_COLOR_BT4); break;
+        case DEVS_BT5: fn_set(HS_RGB_BLINK_INDEX_BT5, HS_COLOR_BT5); break;
+        case DEVS_2G4: fn_set(HS_RGB_BLINK_INDEX_2G4, HS_COLOR_2G4); break;
+        case DEVS_USB: fn_set(HS_RGB_BLINK_INDEX_USB, HS_COLOR_USB); break;
+        default: break;
+    }
+#endif
+
     /* Battery bar is handled by rk_bat_req_flag → bat_query system. */
 }
 
