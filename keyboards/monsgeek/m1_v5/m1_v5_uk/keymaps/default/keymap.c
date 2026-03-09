@@ -199,17 +199,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case SYS_TOG:
             if (record->event.pressed) {
                 user_config.is_mac_mode = !user_config.is_mac_mode;
-                // Auto-swap GUI and Alt keys based on system
                 if (user_config.is_mac_mode) {
-                    rgb_matrix_hs_set_remain_time(HS_RGB_BLINK_INDEX_WIN, 0);
-                    rgb_matrix_hs_indicator_set(HS_RGB_BLINK_INDEX_MAC, (RGB){RGB_WHITE}, 250, 3);
-                    // Mac: Cmd(GUI) should be closer to spacebar
+                    rgb_matrix_hs_indicator_set(81, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
                     keymap_config.swap_lalt_lgui = true;
                     keymap_config.swap_ralt_rgui = true;
                 } else {
-                    rgb_matrix_hs_set_remain_time(HS_RGB_BLINK_INDEX_MAC, 0);
-                    rgb_matrix_hs_indicator_set(HS_RGB_BLINK_INDEX_WIN, (RGB){RGB_WHITE}, 250, 3);
-                    // Windows: Alt should be closer to spacebar
+                    rgb_matrix_hs_indicator_set(81, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
                     keymap_config.swap_lalt_lgui = false;
                     keymap_config.swap_ralt_rgui = false;
                 }
@@ -224,6 +219,17 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     rgb_matrix_hs_indicator_set(71, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = NKRO on
                 } else {
                     rgb_matrix_hs_indicator_set(71, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = NKRO off
+                }
+            }
+            return true;
+
+        case GU_TOGG:
+            if (record->event.pressed) {
+                // no_gui hasn't been toggled yet, so !no_gui is the state after toggle
+                if (keymap_config.no_gui) {
+                    rgb_matrix_hs_indicator_set(80, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Win key active
+                } else {
+                    rgb_matrix_hs_indicator_set(80, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win key locked
                 }
             }
             return true;
@@ -466,7 +472,19 @@ void matrix_scan_user(void) {
 
 void keyboard_post_init_user(void) {
     user_config_read();
-    // Initialize RGB recording system
+
+    /* Restore Mac/Win key swapping from stored state. */
+    if (user_config.is_mac_mode) {
+        keymap_config.swap_lalt_lgui = true;
+        keymap_config.swap_ralt_rgui = true;
+    } else {
+        keymap_config.swap_lalt_lgui = false;
+        keymap_config.swap_ralt_rgui = false;
+    }
+
+    /* Win Lock always starts disabled. */
+    keymap_config.no_gui = false;
+
     rgbrec_init(user_config.record_channel);
     start_hsv = rgb_matrix_get_hsv();
 }
@@ -626,26 +644,8 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
 }
 
 bool dip_switch_update_mask_user(uint32_t state) {
-    // Check switch position based on both pins
-    // Mac mode: C15 (bit 0) high AND C14 (bit 1) low
-    bool win_pin = state & (1UL << 0);  // C15
-    bool mac_pin = state & (1UL << 1);  // C14
-
-    user_config.is_mac_mode = win_pin && !mac_pin;
-
-    if (user_config.is_mac_mode) {
-        // Mac mode: swap GUI and Alt (Cmd closer to spacebar)
-        user_config.swap_lalt_lgui = true;
-        user_config.swap_ralt_rgui = true;
-        rgb_matrix_hs_indicator_set(HS_RGB_BLINK_INDEX_MAC, (RGB){RGB_WHITE}, 250, 3);
-    } else {
-        // Windows mode: normal layout (Alt closer to spacebar)
-        user_config.swap_lalt_lgui = false;
-        user_config.swap_ralt_rgui = false;
-        rgb_matrix_hs_indicator_set(HS_RGB_BLINK_INDEX_WIN, (RGB){RGB_WHITE}, 250, 3);
-    }
-
-    user_config_write();
-
+    /* DIP switch controls battery power only (up/down = battery on,
+     * middle = USB power only).  Mac/Win is a software toggle via SYS_TOG. */
+    (void)state;
     return true;
 }
