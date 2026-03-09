@@ -32,7 +32,7 @@ typedef union {
         uint8_t record_last_mode;
         uint8_t last_btdevs : 3;
         uint8_t dir_flag : 1;
-        uint8_t ctrl_app_flag : 1;
+        uint8_t _reserved : 1;
         uint8_t is_mac_mode : 1;
         uint8_t swap_lalt_lgui : 1;
         uint8_t swap_ralt_rgui : 1;
@@ -75,10 +75,11 @@ enum custom_keycodes {
 
     // Gaming and accessibility
     HS_DIR,                   // Toggle gaming mode (WASD → arrows)
-    HS_CT_A,                  // Control app mode toggle
 
-    // Custom layer switching
+    // Fn sub-modes (while Fn is held)
     FN_LAYER,                 // Dynamic function layer switch
+    FN_STAT,                  // Fn + RCtrl: keyboard status overlay
+    FN_HELP,                  // Fn + RAlt: shortcut help overlay
 };
 
 #define _______ KC_TRNS
@@ -97,24 +98,24 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
     [MAC_FN] = LAYOUT( /* Mac Function */
         _______,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  KC_MUTE,  KC_VOLD,  KC_VOLU,  _______,  RM_TOGG,
-        EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
+        _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
-        SYS_TOG,  _______,  _______,                      HS_BATQ,                                _______,  _______,  HS_CT_A,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
+        SYS_TOG,  _______,  _______,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
         _______,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
-        EE_CLR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
+        _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  _______,  _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  MO(XTRA), RM_VALU,  RM_NEXT,
-        SYS_TOG,  GU_TOGG,  _______,                      HS_BATQ,                                _______,  _______,  HS_CT_A,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
+        SYS_TOG,  GU_TOGG,  _______,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [XTRA] = LAYOUT( /* Extra */
-        QK_BOOT,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,
+        QK_BOOT,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  EE_CLR,   _______,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,
-        _______,  _______,  _______,  _______,  BT_TEST,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,            _______,
+        _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,            _______,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,
         _______,  _______,  _______,                      _______,                                _______,  _______,  _______,  _______,  _______,  _______)
@@ -151,7 +152,8 @@ const uint16_t PROGMEM rgbrec_default_effects[RGBREC_CHANNEL_NUM][MATRIX_ROWS][M
 // KEYMAP STATE VARIABLES
 // ============================================================================
 
-static uint32_t hs_ct_time = 0;  // Timer for 3-second activation
+static bool fn_stat_held = false;  // Fn + RCtrl: status overlay
+static bool fn_help_held = false;  // Fn + RAlt: help overlay
 
 #ifdef ENCODER_MAP_ENABLE
 const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
@@ -165,6 +167,21 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
 
 // Simple user functions that can be overridden for keymap-specific behavior
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    /* Danger layer: block all keys except the dangerous actions and the
+     * modifier keys needed to exit the layer. */
+    if (layer_state_is(XTRA)) {
+        switch (keycode) {
+            case QK_BOOT:
+            case EE_CLR:
+            case FN_LAYER:
+            case FN_STAT:
+            case FN_HELP:
+                break;
+            default:
+                return false;
+        }
+    }
+
     if (rgbrec_is_started()) {
         switch (keycode) {
             case RP_P0:
@@ -327,14 +344,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 user_config_write();
             }
             return false;
-        case HS_CT_A:
-            if (record->event.pressed) {
-                hs_ct_time = timer_read32();
-            } else {
-                hs_ct_time = 0;
-            }
-            return false;
-
         // ============================================================================
         // GAMING MODE: WASD → Arrow keys when dir_flag is active
         // ============================================================================
@@ -382,19 +391,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             }
             return true;
 
-        // ============================================================================
-        // CONTROL APP MODE: Right Ctrl → App key when flag is active
-        // ============================================================================
-        case KC_RCTL:
-            if (user_config.ctrl_app_flag) {
-                if (record->event.pressed) {
-                    register_code16(KC_APP);
-                } else {
-                    unregister_code16(KC_APP);
-                }
-                return false;
-            }
-            return true;
         case KC_RGUI:
             if (user_config.swap_lalt_lgui) {
                 if (record->event.pressed) {
@@ -423,9 +419,45 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 } else {
                     layer_on(WIN_FN);
                 }
+                /* No overlay on bare Fn — lets the user adjust RGB
+                 * settings while seeing the effect in real time. */
             } else {
                 layer_off(MAC_FN);
                 layer_off(WIN_FN);
+                layer_off(XTRA);
+                fn_stat_held = false;
+                fn_help_held = false;
+                rk_bat_req_flag = false;
+                indicators_hide_layer();
+            }
+            return false;
+
+        case FN_STAT:
+            fn_stat_held = record->event.pressed;
+            rk_bat_req_flag = fn_stat_held;
+            if (fn_stat_held && fn_help_held) {
+                layer_on(XTRA);
+            } else {
+                layer_off(XTRA);
+            }
+            if (fn_stat_held || fn_help_held) {
+                indicators_show_layer();
+            } else {
+                indicators_hide_layer();
+            }
+            return false;
+
+        case FN_HELP:
+            fn_help_held = record->event.pressed;
+            if (fn_stat_held && fn_help_held) {
+                layer_on(XTRA);
+            } else {
+                layer_off(XTRA);
+            }
+            if (fn_stat_held || fn_help_held) {
+                indicators_show_layer();
+            } else {
+                indicators_hide_layer();
             }
             return false;
     }
@@ -434,14 +466,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 }
 
 void matrix_scan_user(void) {
-    // Handle HS_CT_A timeout - toggle ctrl_app_flag after 3 seconds
-    if (timer_elapsed32(hs_ct_time) > 3000 && hs_ct_time) {
-        user_config.ctrl_app_flag = !user_config.ctrl_app_flag;
-        rgb_test_open          = hsv_to_rgb((HSV){.h = 0, .s = 0, .v = RGB_MATRIX_VAL_STEP * 5});
-        rgb_matrix_hs_indicator_set(0xFF, (RGB){rgb_test_open.r, rgb_test_open.g, rgb_test_open.b}, 250, 1);
-        user_config_write();
-        hs_ct_time = 0;
-    }
 }
 
 void keyboard_post_init_user(void) {
@@ -451,17 +475,162 @@ void keyboard_post_init_user(void) {
     start_hsv = rgb_matrix_get_hsv();
 }
 
+/* XTRA layer indicators — persistent (interval=0) indicators that
+ * suppress the Fn layer overlay via any_hs_active and fade properly. */
+#define XTRA_LED_BOOT 23  /* ESC position */
+#define XTRA_LED_EECLR 10 /* DEL position */
+
+layer_state_t layer_state_set_user(layer_state_t state) {
+    if (layer_state_cmp(state, XTRA)) {
+        /* Entering XTRA: set persistent red indicators for dangerous keys. */
+        rgb_matrix_hs_indicator_set(XTRA_LED_BOOT,  (RGB){0xFF, 0x00, 0x00}, 0, 1);
+        rgb_matrix_hs_indicator_set(XTRA_LED_EECLR, (RGB){0xFF, 0x00, 0x00}, 0, 1);
+    } else {
+        /* Leaving XTRA: fade out by setting times=0. */
+        for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+            if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].interval == 0 &&
+                (hs_rgb_indicators[i].index == XTRA_LED_BOOT ||
+                 hs_rgb_indicators[i].index == XTRA_LED_EECLR)) {
+                hs_rgb_indicators[i].times = 0;
+            }
+        }
+    }
+    return state;
+}
+
 bool hs_reset_settings_user(void) {
-    // Reset all keymap-specific settings to defaults
     user_config.is_mac_mode = false;
     user_config.dir_flag = false;
-    user_config.ctrl_app_flag = false;
-    hs_ct_time = 0;
 
-    // Reset key swapping to Windows defaults
     user_config.swap_lalt_lgui = false;
     user_config.swap_ralt_rgui = false;
     user_config_write();
+
+    return true;
+}
+
+// ============================================================================
+// FN OVERLAY INDICATORS
+// ============================================================================
+
+/* Two-tone Fn layer: internal (keyboard-side) vs host (forwarded to PC). */
+#define FN_CLR_INTERNAL 0x00, 0xFF, 0xFF  /* cyan: keyboard-internal actions */
+#define FN_CLR_HOST     0xFF, 0x00, 0xFF  /* magenta: forwarded to host */
+#define FN_CLR_ON       0x00, 0xFF, 0x00  /* green: toggle is ON */
+#define FN_CLR_OFF      0xFF, 0x00, 0x00  /* red: toggle is OFF */
+
+#define XTRA_LED_BOOT  23  /* ESC position */
+#define XTRA_LED_EECLR 10  /* DEL position */
+
+static void fn_set(uint8_t led, uint8_t r, uint8_t g, uint8_t b) {
+    indicators_set_layer_key(led, (RGB){r, g, b});
+}
+
+static void fn_toggle(uint8_t led, bool state) {
+    if (state) fn_set(led, FN_CLR_ON);
+    else       fn_set(led, FN_CLR_OFF);
+}
+
+/* Status overlay (Fn + RCtrl): shows toggle states. */
+static void fn_overlay_status(void) {
+    fn_toggle(57, user_config.dir_flag);          /* game mode */
+    fn_toggle(71, keymap_config.nkro);            /* NKRO */
+    fn_toggle(79, user_config.is_mac_mode);       /* Mac/Win */
+    if (!user_config.is_mac_mode) {
+        fn_toggle(80, !keymap_config.no_gui);     /* GUI lock (Win only) */
+    }
+    /* Battery bar is handled by rk_bat_req_flag → bat_query system. */
+}
+
+/* Help overlay (Fn + RAlt): shows all available Fn shortcuts. */
+static void fn_overlay_help(void) {
+    /* Row 0: Mac-specific or Windows-specific top row */
+    if (layer_state_is(MAC_FN)) {
+        fn_set(22, FN_CLR_HOST);      /* brightness down */
+        fn_set(21, FN_CLR_HOST);      /* brightness up */
+        fn_set(20, FN_CLR_HOST);      /* mission control */
+        fn_set(19, FN_CLR_HOST);      /* Siri */
+        fn_set(16, FN_CLR_HOST);      /* prev */
+        fn_set(15, FN_CLR_HOST);      /* play/pause */
+        fn_set(14, FN_CLR_HOST);      /* next */
+        fn_set(13, FN_CLR_HOST);      /* mute */
+        fn_set(12, FN_CLR_HOST);      /* vol down */
+        fn_set(11, FN_CLR_HOST);      /* vol up */
+    } else {
+        fn_set(22, FN_CLR_HOST);      /* my computer */
+        fn_set(21, FN_CLR_HOST);      /* mail */
+        fn_set(20, FN_CLR_HOST);      /* web search */
+        fn_set(19, FN_CLR_HOST);      /* web home */
+        fn_set(18, FN_CLR_HOST);      /* media select */
+        fn_set(17, FN_CLR_HOST);      /* play */
+        fn_set(16, FN_CLR_HOST);      /* prev */
+        fn_set(15, FN_CLR_HOST);      /* next */
+    }
+
+    /* Row 1 */
+    fn_set(9,  FN_CLR_INTERNAL);  /* RM_PREV */
+
+    /* Row 2: connectivity + system */
+    fn_set(48, FN_CLR_INTERNAL);  /* BT1 */
+    fn_set(47, FN_CLR_INTERNAL);  /* BT2 */
+    fn_set(46, FN_CLR_INTERNAL);  /* BT3 */
+    fn_set(45, FN_CLR_INTERNAL);  /* 2.4G */
+    fn_set(44, FN_CLR_INTERNAL);  /* USB */
+    fn_set(43, FN_CLR_HOST);      /* Insert */
+    fn_set(41, FN_CLR_HOST);      /* Print Screen */
+    fn_set(8,  FN_CLR_INTERNAL);  /* RM_SPDU */
+
+    /* Row 3 */
+    fn_set(57, FN_CLR_INTERNAL);  /* HS_DIR (game mode) */
+    fn_set(7,  FN_CLR_INTERNAL);  /* RM_SPDD */
+
+    /* Row 4 */
+    fn_set(74, FN_CLR_HOST);      /* Calculator */
+    fn_set(71, FN_CLR_INTERNAL);  /* NK_TOGG */
+    fn_set(70, FN_CLR_HOST);      /* Mute */
+    fn_set(65, FN_CLR_INTERNAL);  /* RM_VALU */
+    fn_set(6,  FN_CLR_INTERNAL);  /* RM_NEXT */
+
+    /* Row 5 */
+    fn_set(79, FN_CLR_INTERNAL);  /* SYS_TOG */
+    if (layer_state_is(WIN_FN)) {
+        fn_set(80, FN_CLR_INTERNAL);  /* GU_TOGG */
+    }
+    fn_set(0,  FN_CLR_INTERNAL);  /* FN_HELP (self) */
+    fn_set(2,  FN_CLR_INTERNAL);  /* FN_STAT */
+    fn_set(3,  FN_CLR_INTERNAL);  /* RM_SATD */
+    fn_set(4,  FN_CLR_INTERNAL);  /* RM_VALD */
+    fn_set(5,  FN_CLR_INTERNAL);  /* RM_SATU */
+}
+
+bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
+    if (!layer_state_is(MAC_FN) && !layer_state_is(WIN_FN)) {
+        return true;
+    }
+
+    /* XTRA (danger) layer is handled by persistent indicators in
+     * layer_state_set_user — no layer overlay needed here. */
+    if (layer_state_is(XTRA)) {
+        return true;
+    }
+
+    /* Clear stale colors only when switching between active overlay modes,
+     * not on deactivation — the fader needs the existing colors for a
+     * smooth fade-out when the overlay key is released. */
+    {
+        static uint8_t last_mode = 0;
+        uint8_t mode = fn_stat_held ? 1 : (fn_help_held ? 2 : 0);
+        if (mode != last_mode && mode != 0) {
+            indicators_restart_layer();
+        }
+        last_mode = mode;
+    }
+
+    if (fn_stat_held) {
+        fn_overlay_status();
+    } else if (fn_help_held) {
+        fn_overlay_help();
+    }
 
     return true;
 }

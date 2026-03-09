@@ -585,13 +585,6 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         } break;
 
 #ifdef WIRELESS_ENABLE
-        case BT_TEST: {
-            if (record->event.pressed) {
-                md_send_devctrl(0x62);
-            }
-            return false;
-        } break;
-
         case HS_BATQ: {
             rk_bat_req_flag = record->event.pressed;
             return false;
@@ -755,11 +748,9 @@ void lpwr_wakeup_hook(void) {
 #endif
 
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
-#ifdef RGBLIGHT_ENABLE
     if (rgb_matrix_indicators_advanced_user(led_min, led_max) != true) {
         return false;
     }
-#endif
 
     if (ee_clr_timer && timer_elapsed32(ee_clr_timer) > 3000) {
 #ifdef WIRELESS_ENABLE

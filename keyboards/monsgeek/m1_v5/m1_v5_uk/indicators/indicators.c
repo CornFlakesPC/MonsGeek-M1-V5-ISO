@@ -1,6 +1,7 @@
 // Copyright 2026 Dennis Marttinen (@twelho)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <string.h>
 #include "indicators.h"
 #include "battery.h"
 
@@ -15,6 +16,19 @@ hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
 /* Caps lock fader (status LED, doesn't dim the board). */
 fader_t caps_lock_fader = {0};
 
+/* Layer overlay — per-LED colors with a shared fader for fade-in/out.
+ * layer_requested tracks whether the layer SHOULD be shown (Fn held).
+ * The frame callback suppresses the overlay while blink indicators are
+ * active, then restores it automatically when they finish.
+ *
+ * Two color buffers enable crossfading between overlay modes: the
+ * outgoing colors fade out while the incoming colors fade in. */
+static RGB     layer_colors[RGB_MATRIX_LED_COUNT] = {0};
+static fader_t layer_fader = {0};
+static RGB     layer_prev[RGB_MATRIX_LED_COUNT] = {0};
+static fader_t layer_prev_fader = {0};
+static bool    layer_requested = false;
+
 extern bool charging_state;
 
 void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t)) {
@@ -26,12 +40,19 @@ void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_
         }
     }
 
+    /* Check if the layer overlay is currently lighting this LED.
+     * If so, start with a dark phase (even times) so the overlay color
+     * fades out smoothly before the blink starts.  Otherwise start
+     * bright (odd times) for immediate response. */
+    bool led_is_lit = (index < RGB_MATRIX_LED_COUNT && layer_fader.value > 0 &&
+                       (layer_colors[index].r || layer_colors[index].g || layer_colors[index].b));
+
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) {
             hs_rgb_indicators[i].active   = true;
             hs_rgb_indicators[i].timer    = timer_read32();
             hs_rgb_indicators[i].interval = interval;
-            hs_rgb_indicators[i].times    = times * 2 - 1;
+            hs_rgb_indicators[i].times    = led_is_lit ? times * 2 : times * 2 - 1;
             hs_rgb_indicators[i].index    = index;
             hs_rgb_indicators[i].rgb      = rgb;
             hs_rgb_indicators[i].blink_cb = cb;
@@ -63,12 +84,48 @@ bool hs_indicator_active_for_index(uint8_t index) {
     return false;
 }
 
+bool indicators_any_active(void) {
+    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+        if (hs_rgb_indicators[i].active) return true;
+    }
+    return false;
+}
+
 bool indicators_any_blink_active(void) {
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].blink_cb != NULL)
             return true;
     }
     return false;
+}
+
+void indicators_set_layer_key(uint8_t led, RGB color) {
+    if (led < RGB_MATRIX_LED_COUNT)
+        layer_colors[led] = color;
+}
+
+void indicators_clear_layer(void) {
+    memset(layer_colors, 0, sizeof(layer_colors));
+}
+
+void indicators_show_layer(void) {
+    layer_requested = true;
+}
+
+void indicators_hide_layer(void) {
+    layer_requested = false;
+}
+
+void indicators_restart_layer(void) {
+    /* Crossfade: copy current colors to the outgoing buffer and start
+     * fading them out, then clear the incoming buffer for new colors
+     * which will fade in from zero. */
+    uint32_t now = timer_read32();
+    memcpy(layer_prev, layer_colors, sizeof(layer_colors));
+    fader_snap(&layer_prev_fader, layer_fader.value);
+    fader_set_target(&layer_prev_fader, 0, now);
+    memset(layer_colors, 0, sizeof(layer_colors));
+    fader_snap(&layer_fader, 0);
 }
 
 bool indicators_is_connected(void) {
@@ -85,8 +142,9 @@ bool indicators_is_connected(void) {
  * (confinfo.rgb_off, hs_rgb_indicators[], board_user_val, etc.). */
 void rgb_matrix_hs_indicator(void) {
     uint32_t now = timer_read32();
-    bool     suspending = fader_is_suspending();
-    uint8_t  board_user = fader_get_board_user_val();
+    bool     suspending    = fader_is_suspending();
+    uint8_t  board_user    = fader_get_board_user_val();
+    bool     layer_visible = (layer_fader.value > 0 || layer_fader.target > 0);
 
     /* When suspending (USB or wireless presleep), drive all targets to zero
      * so every fader fades out smoothly before power is cut. */
@@ -100,6 +158,7 @@ void rgb_matrix_hs_indicator(void) {
         for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
             if (hs_rgb_indicators[i].active) hs_rgb_indicators[i].times = 0;
         }
+        fader_set_target(&layer_fader, 0, now);
     }
 
     bool any_hs_active = false;
@@ -148,20 +207,42 @@ void rgb_matrix_hs_indicator(void) {
         fader_update(&hs_rgb_indicators[i].fader, now);
     }
 
-    /* --- 2. Fade board brightness toward target -------------------------- */
+    /* --- 2. Layer overlay + board brightness ----------------------------- */
     bool bat_query_visible = false;
     for (uint8_t i = 0; i < 10; i++) {
         fader_t *f = &bat_query_faders[i];
         if (f->value > 0 || f->target != f->value) { bat_query_visible = true; break; }
     }
 
+    /* Suppress the layer overlay when blink indicators are active (NKRO
+     * toggle, game mode, connection indicators, etc.).  The battery query
+     * coexists with the layer overlay (they use different LEDs). */
+    bool other_active = any_hs_active;
+    uint8_t layer_target = (layer_requested && !other_active && !suspending) ? 255 : 0;
+    fader_set_target(&layer_fader, layer_target, now);
+    fader_update(&layer_fader, now);
+
+    /* Outgoing crossfade buffer. */
+    if (suspending) fader_set_target(&layer_prev_fader, 0, now);
+    fader_update(&layer_prev_fader, now);
+    bool prev_visible = (layer_prev_fader.value > 0);
+    if (!prev_visible) memset(layer_prev, 0, sizeof(layer_prev));
+
+    layer_visible = (layer_fader.value > 0 || layer_fader.target > 0 || prev_visible);
+    if (!layer_visible && !layer_requested) {
+        memset(layer_colors, 0, sizeof(layer_colors));
+    }
+
+    /* Board dims when ANY indicator (including the layer overlay) is active. */
     uint8_t board_target;
     if (suspending) {
         board_target = 0;
     } else {
-        bool need_dim = (any_hs_active || bat_query_visible) && board_user > INDICATOR_BOARD_DIM;
+        bool need_dim = (other_active || layer_visible) && board_user > INDICATOR_BOARD_DIM;
         board_target = need_dim ? INDICATOR_BOARD_DIM : board_user;
     }
+
+    /* --- 3. Apply board brightness ------------------------------------- */
     /* Board fader lives in fader.c — access via pointer. */
     fader_set_target(fader_get_board(), board_target, now);
     fader_update(fader_get_board(), now);
@@ -192,7 +273,31 @@ void rgb_matrix_hs_indicator(void) {
         }
     }
 
-    /* --- 5. Status LEDs (own faders, don't dim the board) --------------- */
+    /* --- 5. Layer overlay LEDs (crossfade: outgoing then incoming) ------ */
+    if (prev_visible) {
+        uint8_t pv = layer_prev_fader.value;
+        for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
+            if (layer_prev[i].r || layer_prev[i].g || layer_prev[i].b) {
+                uint8_t r = (uint16_t)layer_prev[i].r * pv / 255;
+                uint8_t g = (uint16_t)layer_prev[i].g * pv / 255;
+                uint8_t b = (uint16_t)layer_prev[i].b * pv / 255;
+                rgb_matrix_set_color(i, r, g, b);
+            }
+        }
+    }
+    if (layer_fader.value > 0) {
+        uint8_t lv = layer_fader.value;
+        for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
+            if (layer_colors[i].r || layer_colors[i].g || layer_colors[i].b) {
+                uint8_t r = (uint16_t)layer_colors[i].r * lv / 255;
+                uint8_t g = (uint16_t)layer_colors[i].g * lv / 255;
+                uint8_t b = (uint16_t)layer_colors[i].b * lv / 255;
+                rgb_matrix_set_color(i, r, g, b);
+            }
+        }
+    }
+
+    /* --- 6. Status LEDs (own faders, don't dim the board) --------------- */
     fader_update(&bat_charge_r, now);
     fader_update(&bat_charge_g, now);
     fader_update(&bat_charge_b, now);
@@ -235,7 +340,8 @@ void rgb_matrix_hs_indicator(void) {
         bool leds_needed = board_val > 0
             || (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value)
             || caps_lock_fader.value > 0
-            || bat_query_visible;
+            || bat_query_visible
+            || layer_visible;
         if (!leds_needed) {
             for (int i = 0; i < HS_RGB_INDICATOR_COUNT && !leds_needed; i++) {
                 if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].fader.value > 0)

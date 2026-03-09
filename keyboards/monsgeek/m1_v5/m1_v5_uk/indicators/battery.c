@@ -63,7 +63,7 @@ void bat_indicators(void) {
 void bat_query_update(void) {
     uint32_t now = timer_read32();
 
-    if (rk_bat_req_flag) {
+    if (rk_bat_req_flag && !indicators_any_active()) {
         uint8_t bat = *md_getp_bat();
 
         if (bat >= IM_BAT_REQ_LEVEL1_VAL) {

@@ -60,9 +60,6 @@
 
         {
             "key": "HS_BATQ"
-        },
-        {
-            "key": "BT_TEST"
         }
     ],
     "matrix_pins": {
