@@ -29,6 +29,7 @@ confinfo_t confinfo;
 
 // Weak function declaration for user override
 __attribute__((weak)) bool hs_reset_settings_user(void);
+void hs_reset_settings(void);
 
 uint32_t post_init_timer       = 0x00;
 bool     wireless_ready        = false;
@@ -42,7 +43,6 @@ bool     lower_sleep           = false;
 bool     rk_bat_req_flag       = false;
 uint8_t  buff[]                = {14, 8, 2, 1, 1, 1, 1, 1, 1, 1, 0};
 
-static uint32_t ee_clr_timer = 0;
 
 void eeconfig_confinfo_update(uint32_t raw) {
     eeconfig_update_kb_datablock(&raw, CONFINFO_RAW_DATABLOCK_OFFSET, sizeof(raw));
@@ -623,9 +623,14 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 
         case EE_CLR: {
             if (record->event.pressed) {
-                ee_clr_timer = timer_read32();
-            } else {
-                ee_clr_timer = 0;
+#ifdef WIRELESS_ENABLE
+                hs_reset_settings();
+#else
+                eeconfig_init();
+                eeconfig_update_rgb_matrix_default();
+                eeconfig_read_keymap(&keymap_config);
+                keyboard_post_init_kb();
+#endif
             }
             return false;
         } break;
@@ -788,17 +793,6 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         return false;
     }
 
-    if (ee_clr_timer && timer_elapsed32(ee_clr_timer) > 3000) {
-#ifdef WIRELESS_ENABLE
-        hs_reset_settings();
-#else
-        eeconfig_init();
-        eeconfig_update_rgb_matrix_default();
-        eeconfig_read_keymap(&keymap_config);
-        keyboard_post_init_kb();
-#endif
-        ee_clr_timer = 0;
-    }
 
 
 #ifdef RGBLIGHT_ENABLE
