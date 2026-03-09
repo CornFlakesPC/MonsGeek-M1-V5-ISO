@@ -296,7 +296,7 @@ void wireless_post_task(void) {
     uint8_t hs_now_mode;
     static uint32_t hs_current_time;
 
-    charging_state = readPin(HS_BAT_CABLE_PIN);
+    /* charging_state is updated in matrix_scan_kb. */
 
     bat_full_flag = readPin(BAT_FULL_PIN);
 
@@ -652,8 +652,18 @@ void matrix_scan_kb(void) {
     static uint32_t hs_current_time = 0;
     uint8_t hs_now_mode;
 
-    charging_state = readPin(HS_BAT_CABLE_PIN);
-    bat_full_flag  = readPin(BAT_FULL_PIN);
+    {
+        bool was_charging = charging_state;
+        charging_state = readPin(HS_BAT_CABLE_PIN);
+
+        /* Detect USB cable removal: force DISCONNECTED state so the
+         * connection indicator starts blinking (like BT disconnect). */
+        if (was_charging && !charging_state && wireless_get_current_devs() == DEVS_USB) {
+            *md_getp_state() = MD_STATE_DISCONNECTED;
+            hs_rgb_blink_set_timer(0x00);
+        }
+    }
+    bat_full_flag = readPin(BAT_FULL_PIN);
 
     if (charging_state && bat_full_flag) {
         hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
