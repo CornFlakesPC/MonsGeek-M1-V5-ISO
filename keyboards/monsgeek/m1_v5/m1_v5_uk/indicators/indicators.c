@@ -54,7 +54,7 @@ void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_
             hs_rgb_indicators[i].active   = true;
             hs_rgb_indicators[i].timer    = timer_read32();
             hs_rgb_indicators[i].interval = interval;
-            hs_rgb_indicators[i].times    = led_is_lit ? times * 2 : times * 2 - 1;
+            hs_rgb_indicators[i].times    = (led_is_lit && interval > 0) ? times * 2 : times * 2 - 1;
             hs_rgb_indicators[i].index    = index;
             hs_rgb_indicators[i].rgb      = rgb;
             hs_rgb_indicators[i].blink_cb = cb;
@@ -222,6 +222,12 @@ void rgb_matrix_hs_indicator(void) {
     uint8_t layer_brightness = (layer_requested && !other_active && !suspending) ? 255 : 0;
     fader_set_target(&layer_fader, layer_brightness, now);
     fader_update(&layer_fader, now);
+
+    /* When the layer is being suppressed, don't let per-LED colors fade
+     * in — force all targets to zero so everything fades out together. */
+    if (layer_fader.target == 0) {
+        memset(layer_target, 0, sizeof(layer_target));
+    }
 
     /* Per-LED color interpolation: each channel steps toward its target.
      * This handles add, remove, and recolor of individual LEDs smoothly. */

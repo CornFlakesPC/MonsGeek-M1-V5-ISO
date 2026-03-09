@@ -224,6 +224,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             return true;
 
         case GU_TOGG:
+            if (user_config.is_mac_mode) return false;
             if (record->event.pressed) {
                 // no_gui hasn't been toggled yet, so !no_gui is the state after toggle
                 if (keymap_config.no_gui) {
