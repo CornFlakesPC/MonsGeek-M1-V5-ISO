@@ -31,7 +31,6 @@ confinfo_t confinfo;
 __attribute__((weak)) bool hs_reset_settings_user(void);
 void hs_reset_settings(void);
 
-uint32_t post_init_timer       = 0x00;
 bool     wireless_ready        = false;
 bool     inqbat_flag           = false;
 bool     mac_status            = false;
@@ -87,6 +86,18 @@ void eeconfig_confinfo_init(void) {
     }
 }
 
+#ifdef WIRELESS_ENABLE
+/* Deferred wireless init — runs once on the first main-loop iteration,
+ * after protocol_post_init() has set the default host driver. */
+static uint32_t wireless_deferred_init(uint32_t trigger_time, void *cb_arg) {
+    md_send_devctrl(MD_SND_CMD_DEVCTRL_FW_VERSION);
+    md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_BT_EN);
+    md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_2G4_EN);
+    wireless_devs_change(!confinfo.devs, confinfo.devs, false);
+    return 0;  /* don't repeat */
+}
+#endif
+
 void keyboard_post_init_kb(void) {
 #ifdef CONSOLE_ENABLE
     debug_enable = true;
@@ -135,16 +146,14 @@ void keyboard_post_init_kb(void) {
 #ifdef WIRELESS_ENABLE
     wireless_init();
     wireless_ready = true;
-    /* If USB cable is physically connected at boot, force USB mode regardless
-     * of the stored wireless device setting. This prevents stale EEPROM data
-     * (or a previous wireless session) from killing USB during enumeration. */
+    /* If USB cable is connected at boot, force USB mode. */
     if (readPin(HS_BAT_CABLE_PIN)) {
         confinfo.devs = DEVS_USB;
     }
-#    if (!(defined(HS_BT_DEF_PIN) && defined(HS_2G4_DEF_PIN)))
-    wireless_devs_change(!confinfo.devs, confinfo.devs, false);
-#    endif
-    post_init_timer = timer_read32();
+    /* Defer the transport switch: protocol_post_init() runs AFTER this
+     * function and overwrites the host driver.  The deferred callback
+     * fires on the first main-loop iteration, after all init is done. */
+    defer_exec(1, wireless_deferred_init, NULL);
 #endif
 
     keyboard_post_init_user();
@@ -282,15 +291,6 @@ bool lpwr_is_allow_presleep_hook(void) {
 }
 
 void wireless_post_task(void) {
-    // Auto-switch device after init
-    if (post_init_timer && timer_elapsed32(post_init_timer) >= 100) {
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_FW_VERSION);   // get the module fw version.
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_BT_EN);  // timeout 30min to sleep in bt mode, enable
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_SLEEP_2G4_EN); // timeout 30min to sleep in 2.4g mode, enable
-        wireless_devs_change(!confinfo.devs, confinfo.devs, false);
-        post_init_timer = 0x00;
-    }
-
     hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
 
     uint8_t hs_now_mode;
