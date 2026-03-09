@@ -23,23 +23,23 @@
 #endif
 
 #ifndef MD_BT1_NAME
-#    define MD_BT1_NAME PRODUCT " BT1"
+#    define MD_BT1_NAME MANUFACTURER " " PRODUCT " – ❶"
 #endif
 
 #ifndef MD_BT2_NAME
-#    define MD_BT2_NAME PRODUCT " BT2"
+#    define MD_BT2_NAME MANUFACTURER " " PRODUCT " – ❷"
 #endif
 
 #ifndef MD_BT3_NAME
-#    define MD_BT3_NAME PRODUCT " BT3"
+#    define MD_BT3_NAME MANUFACTURER " " PRODUCT " – ❸"
 #endif
 
 #ifndef MD_BT4_NAME
-#    define MD_BT4_NAME PRODUCT " BT4"
+#    define MD_BT4_NAME MANUFACTURER " " PRODUCT " – ❹"
 #endif
 
 #ifndef MD_BT5_NAME
-#    define MD_BT5_NAME PRODUCT " BT5"
+#    define MD_BT5_NAME MANUFACTURER " " PRODUCT " – ❺"
 #endif
 
 #ifndef MD_DONGLE_MANUFACTURER

@@ -1,7 +1,7 @@
 {
-    "manufacturer": "AKKO",
+    "manufacturer": "twelho",
     "keyboard_name": "M1 V5",
-    "maintainer": "yangzheng20003",
+    "maintainer": "twelho",
     "bootloader": "wb32-dfu",
     "bootmagic": {
         "matrix": [0, 0]
