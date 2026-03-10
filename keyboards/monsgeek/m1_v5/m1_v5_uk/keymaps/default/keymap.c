@@ -189,6 +189,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             case RP_P2:
             case RP_END:
             case RM_NEXT:
+            case RM_PREV:
                 break;
             default:
                 if (!IS_QK_MOMENTARY(keycode) && record->event.pressed) {
@@ -295,6 +296,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             }
             return false;
         case RM_NEXT:
+        case RM_PREV:
             if (record->event.pressed) {
                 if (rgb_matrix_get_mode() == RGB_MATRIX_CUSTOM_RGBR_PLAY) {
                     if (rgbrec_is_started()) {
@@ -310,7 +312,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     start_hsv = rgb_matrix_get_hsv();
                     return false;
                 }
-                record_rgbmatrix_increase(&(user_config.record_last_mode));
+                if (keycode == RM_NEXT)
+                    record_rgbmatrix_increase(&(user_config.record_last_mode));
+                else
+                    record_rgbmatrix_decrease(&(user_config.record_last_mode));
                 user_config_write();
                 start_hsv = rgb_matrix_get_hsv();
             }

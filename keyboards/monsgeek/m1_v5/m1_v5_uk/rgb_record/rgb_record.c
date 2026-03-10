@@ -29,7 +29,6 @@ static uint16_t rgbrec_hs_lists[] = RGB_RECORD_HS_LISTS;
  * RGBR_PLAY (the custom recording playback mode) is intentionally excluded. */
 static const uint8_t rgbmatrix_buff[] = {
     RGB_MATRIX_SOLID_COLOR,
-    RGB_MATRIX_ALPHAS_MODS,
     RGB_MATRIX_GRADIENT_UP_DOWN,
     RGB_MATRIX_GRADIENT_LEFT_RIGHT,
     RGB_MATRIX_BREATHING,
@@ -72,6 +71,12 @@ static const uint8_t rgbmatrix_buff[] = {
     RGB_MATRIX_MULTISPLASH,
     RGB_MATRIX_SOLID_SPLASH,
     RGB_MATRIX_SOLID_MULTISPLASH,
+    RGB_MATRIX_FLOWER_BLOOMING,
+    RGB_MATRIX_RIVERFLOW,
+    RGB_MATRIX_STARLIGHT,
+    RGB_MATRIX_STARLIGHT_DUAL_HUE,
+    RGB_MATRIX_STARLIGHT_DUAL_SAT,
+    RGB_MATRIX_STARLIGHT_SMOOTH,
 };
 
 /* Per-hue saturation ramp table: rgb_sats[hue_index][sat_level].
