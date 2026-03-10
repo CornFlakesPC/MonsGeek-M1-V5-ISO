@@ -87,7 +87,6 @@ enum custom_keycodes {
 
 // clang-format off
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-
     [BASE] = LAYOUT( /* Base */
         KC_ESC,   KC_F1,    KC_F2,    KC_F3,    KC_F4,    KC_F5,    KC_F6,    KC_F7,    KC_F8,    KC_F9,    KC_F10,   KC_F11,   KC_F12,   KC_DEL,   KC_MUTE,
         KC_GRV,   KC_1,     KC_2,     KC_3,     KC_4,     KC_5,     KC_6,     KC_7,     KC_8,     KC_9,     KC_0,     KC_MINS,  KC_EQL,   KC_BSPC,  KC_HOME,
@@ -97,11 +96,11 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KC_LCTL,  KC_LGUI,  KC_LALT,                      KC_SPC,                                 KC_RALT,  FN_LAYER, KC_RCTL,  KC_LEFT,  KC_DOWN,  KC_RGHT),
 
     [MAC_FN] = LAYOUT( /* Mac Function */
-        _______,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  KC_MUTE,  KC_VOLD,  KC_VOLU,  _______,  RM_TOGG,
+        _______,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
+        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  _______,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
@@ -109,7 +108,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  KC_MUTE,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
+        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  GU_TOGG,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [XTRA] = LAYOUT( /* Extra */
@@ -119,7 +118,6 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,
         _______,  _______,  _______,                      _______,                                _______,  _______,  _______,  _______,  _______,  _______)
-
 };
 
 const uint16_t PROGMEM rgbrec_default_effects[RGBREC_CHANNEL_NUM][MATRIX_ROWS][MATRIX_COLS] = {
@@ -583,17 +581,14 @@ static void fn_overlay_status(void) {
 /* Help overlay (Fn + RAlt): shows all available Fn shortcuts. */
 static void fn_overlay_help(void) {
     /* Row 0: Mac-specific or Windows-specific top row */
-    if (layer_state_is(MAC_FN)) {
+    if (user_config.is_mac_mode) {
         fn_set(22, FN_CLR_HOST);      /* brightness down */
         fn_set(21, FN_CLR_HOST);      /* brightness up */
         fn_set(20, FN_CLR_HOST);      /* mission control */
         fn_set(19, FN_CLR_HOST);      /* Siri */
-        fn_set(16, FN_CLR_HOST);      /* prev */
-        fn_set(15, FN_CLR_HOST);      /* play/pause */
-        fn_set(14, FN_CLR_HOST);      /* next */
-        fn_set(13, FN_CLR_HOST);      /* mute */
-        fn_set(12, FN_CLR_HOST);      /* vol down */
-        fn_set(11, FN_CLR_HOST);      /* vol up */
+        fn_set(17, FN_CLR_HOST);      /* prev */
+        fn_set(16, FN_CLR_HOST);      /* play/pause */
+        fn_set(15, FN_CLR_HOST);      /* next */
     } else {
         fn_set(22, FN_CLR_HOST);      /* my computer */
         fn_set(21, FN_CLR_HOST);      /* mail */
@@ -627,7 +622,6 @@ static void fn_overlay_help(void) {
     /* Row 4 */
     fn_set(74, FN_CLR_HOST);      /* Calculator */
     fn_set(71, FN_CLR_INTERNAL);  /* NK_TOGG */
-    fn_set(70, FN_CLR_HOST);      /* Mute */
     fn_set(65, FN_CLR_INTERNAL);  /* RM_VALU */
     fn_set(6,  FN_CLR_INTERNAL);  /* RM_NEXT */
 
