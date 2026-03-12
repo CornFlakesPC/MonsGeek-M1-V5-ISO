@@ -6,14 +6,11 @@
 #include "m1_v5_uk.h"
 #include "indicators/indicators.h"
 #include "indicators/battery.h"
-
-#ifdef WIRELESS_ENABLE
-#    include "indicators/wls_indicator.h"
-#    include "wls/wls.h"
-#    include "wireless.h"
-#    include "usb_main.h"
-#    include "lowpower.h"
-#endif
+#include "indicators/wls_indicator.h"
+#include "wls/wls.h"
+#include "wireless.h"
+#include "usb_main.h"
+#include "lowpower.h"
 
 typedef union {
     uint32_t raw;
@@ -67,7 +64,6 @@ void eeconfig_confinfo_init(void) {
     }
 }
 
-#ifdef WIRELESS_ENABLE
 /* Deferred wireless init — runs once on the first main-loop iteration,
  * after protocol_post_init() has set the default host driver. */
 static uint32_t wireless_deferred_init(uint32_t trigger_time, void *cb_arg) {
@@ -77,7 +73,6 @@ static uint32_t wireless_deferred_init(uint32_t trigger_time, void *cb_arg) {
     wireless_devs_change(!confinfo.devs, confinfo.devs, false);
     return 0;  /* don't repeat */
 }
-#endif
 
 void keyboard_post_init_kb(void) {
 #ifdef CONSOLE_ENABLE
@@ -95,13 +90,11 @@ void keyboard_post_init_kb(void) {
         rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, 0);
     }
 
-#ifdef LED_POWER_EN_PIN
     gpio_set_pin_output(LED_POWER_EN_PIN);
     gpio_write_pin_high(LED_POWER_EN_PIN);
 
     gpio_set_pin_output(HS_LED_BOOSTING_PIN);
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
-#endif
 
 #ifdef MM_BT_DEF_PIN
     setPinInputHigh(MM_BT_DEF_PIN);
@@ -111,20 +104,13 @@ void keyboard_post_init_kb(void) {
     setPinInputHigh(MM_2G4_DEF_PIN);
 #endif
 
-#ifdef USB_POWER_EN_PIN
     gpio_write_pin_low(USB_POWER_EN_PIN);
     gpio_set_pin_output(USB_POWER_EN_PIN);
-#endif
 
-#ifdef HS_BAT_CABLE_PIN
     setPinInput(HS_BAT_CABLE_PIN);
-#endif
 
-#ifdef BAT_FULL_PIN
     setPinInputHigh(BAT_FULL_PIN);
-#endif
 
-#ifdef WIRELESS_ENABLE
     wireless_init();
     wireless_ready = true;
     /* If USB cable is connected at boot, force USB mode. */
@@ -135,23 +121,16 @@ void keyboard_post_init_kb(void) {
      * function and overwrites the host driver.  The deferred callback
      * fires on the first main-loop iteration, after all init is done. */
     defer_exec(1, wireless_deferred_init, NULL);
-#endif
 
     keyboard_post_init_user();
 }
 
-#ifdef WIRELESS_ENABLE
-
 void usb_power_connect(void) {
-#    ifdef USB_POWER_EN_PIN
     gpio_write_pin_low(USB_POWER_EN_PIN);
-#    endif
 }
 
 void usb_power_disconnect(void) {
-#    ifdef USB_POWER_EN_PIN
     gpio_write_pin_high(USB_POWER_EN_PIN);
-#    endif
 }
 
 void suspend_power_down_kb(void) {
@@ -272,28 +251,7 @@ bool lpwr_is_allow_presleep_hook(void) {
 
 void wireless_post_task(void) {
     hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
-
-    uint8_t hs_now_mode;
-    static uint32_t hs_current_time;
-
-    /* charging_state is updated in matrix_scan_kb. */
-
-    bat_full_flag = readPin(BAT_FULL_PIN);
-
-    if (charging_state && (bat_full_flag)) {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
-    } else if (charging_state) {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING;
-    } else {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_STOP;
-    }
-
-    if (!hs_current_time || timer_elapsed32(hs_current_time) > 1000) {
-        hs_current_time = timer_read32();
-        md_send_devctrl(hs_now_mode);
-        md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
-    }
-
+    /* Battery/charging state polling is in matrix_scan_kb(). */
 }
 
 uint32_t wls_process_long_press(uint32_t trigger_time, void *cb_arg) {
@@ -441,24 +399,19 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
 
     return false;
 }
-#endif
 
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
-#ifdef WIRELESS_ENABLE
     if (*md_getp_state() == MD_STATE_CONNECTED) {
         hs_rgb_blink_set_timer(timer_read32());
     }
-#endif
 
     if (!process_record_user(keycode, record)) {
         return false;
     }
 
-#ifdef WIRELESS_ENABLE
     if (process_record_wls(keycode, record) != true) {
         return false;
     }
-#endif
 
     switch (keycode) {
         /* Intercept RM_TOGG so the RGB matrix engine never truly disables.
@@ -516,23 +469,14 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             }
         } break;
 
-#ifdef WIRELESS_ENABLE
         case HS_BATQ: {
             rk_bat_req_flag = record->event.pressed;
             return false;
         } break;
-#endif
 
         case EE_CLR: {
             if (record->event.pressed) {
-#ifdef WIRELESS_ENABLE
                 hs_reset_settings();
-#else
-                eeconfig_init();
-                eeconfig_update_rgb_matrix_default();
-                eeconfig_read_keymap(&keymap_config);
-                keyboard_post_init_kb();
-#endif
             }
             return false;
         } break;
@@ -545,7 +489,6 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 }
 
 void matrix_scan_kb(void) {
-#ifdef WIRELESS_ENABLE
     /* Guard: matrix_scan_kb() can be called before keyboard_post_init_kb() (e.g. by
      * bootmagic, required by VIA). The wireless/smsg subsystem isn't initialised at
      * that point, so skip all wireless work until post-init has run. */
@@ -581,12 +524,9 @@ void matrix_scan_kb(void) {
         md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
     }
 
-#endif
-
     matrix_scan_user();
 }
 
-#ifdef WIRELESS_ENABLE
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
     if (confinfo.devs != wireless_get_current_devs()) {
         confinfo.devs = wireless_get_current_devs();
@@ -656,14 +596,12 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
             break;
     }
 }
-#endif
 
 __attribute__((weak)) bool hs_reset_settings_user(void) {
     // Default implementation - can be overridden in keymap
     return true;
 }
 
-#ifdef WIRELESS_ENABLE
 void hs_reset_settings(void) {
     enable_bat_indicators = false;
     eeconfig_init();
@@ -689,16 +627,11 @@ void lpwr_wakeup_hook(void) {
     gpio_write_pin_high(HS_LED_BOOSTING_PIN);
 }
 
-#endif
-
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     if (rgb_matrix_indicators_advanced_user(led_min, led_max) != true) {
         return false;
     }
 
-
-
-#ifdef WIRELESS_ENABLE
     if (enable_bat_indicators) {
         bat_indicators();
         bat_indicator_cnt = timer_read32();
@@ -710,12 +643,9 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
             bat_indicator_cnt     = timer_read32();
         }
     }
-#endif
 
     rgb_matrix_hs_indicator();
 
-#ifdef WIRELESS_ENABLE
     bat_query_update();
-#endif
     return true;
 }

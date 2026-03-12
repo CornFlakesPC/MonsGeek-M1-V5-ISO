@@ -5,9 +5,7 @@
 #include QMK_KEYBOARD_H
 #include "mousekey.h"
 #include "config.h"
-#ifdef WIRELESS_ENABLE
 #include "wireless.h"
-#endif
 
 typedef union {
     uint32_t raw;
@@ -453,7 +451,6 @@ static void fn_overlay_status(void) {
     }
 
     /* Highlight the active connection device using its indicator color. */
-#ifdef WIRELESS_ENABLE
     switch (wireless_get_current_devs()) {
         case DEVS_BT1: fn_set(HS_RGB_BLINK_INDEX_BT1, HS_COLOR_BT1); break;
         case DEVS_BT2: fn_set(HS_RGB_BLINK_INDEX_BT2, HS_COLOR_BT2); break;
@@ -464,7 +461,6 @@ static void fn_overlay_status(void) {
         case DEVS_USB: fn_set(HS_RGB_BLINK_INDEX_USB, HS_COLOR_USB); break;
         default: break;
     }
-#endif
 
     /* Battery bar is handled by rk_bat_req_flag → bat_query system. */
 }

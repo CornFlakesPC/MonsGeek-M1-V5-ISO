@@ -114,7 +114,6 @@ void md_send_kb(uint8_t *data);
 void md_send_nkro(uint8_t *data);
 void md_send_consumer(uint8_t *data);
 void md_send_system(uint8_t *data);
-void md_send_fn(uint8_t *data);
 void md_send_mouse(uint8_t *data);
 void md_send_devctrl(uint8_t cmd);
 void md_send_manufacturer(char *str, uint8_t len);

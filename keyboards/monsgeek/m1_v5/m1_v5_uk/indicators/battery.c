@@ -10,7 +10,6 @@ fader_t bat_charge_b = {0};
 fader_t bat_query_faders[10] = {0};
 RGB     bat_query_color      = {0};
 
-#ifdef WIRELESS_ENABLE
 #include "wireless.h"
 #include "module.h"
 #include "lowpower.h"
@@ -103,4 +102,3 @@ void bat_query_update(void) {
         }
     }
 }
-#endif

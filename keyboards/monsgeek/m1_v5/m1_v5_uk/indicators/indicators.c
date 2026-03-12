@@ -5,11 +5,9 @@
 #include "indicators.h"
 #include "battery.h"
 
-#ifdef WIRELESS_ENABLE
 #include "wireless.h"
 #include "module.h"
 #include "usb_main.h"
-#endif
 
 hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
 
@@ -114,12 +112,8 @@ void indicators_restart_layer(void) {
 }
 
 bool indicators_is_connected(void) {
-#ifdef WIRELESS_ENABLE
     return (*md_getp_state() == MD_STATE_CONNECTED) ||
            (wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE);
-#else
-    return true;
-#endif
 }
 
 /* Frame callback — the ONLY place that manipulates LED brightness/colors
@@ -156,7 +150,6 @@ void rgb_matrix_hs_indicator(void) {
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) continue;
 
-#ifdef WIRELESS_ENABLE
         /* Cancel remaining blink cycles immediately on connection so the
          * indicator fades out and the completion callback sees CONNECTED.
          * For USB mode the wireless module doesn't track connection state —
@@ -166,7 +159,6 @@ void rgb_matrix_hs_indicator(void) {
                 hs_rgb_indicators[i].times = 0;
             }
         }
-#endif
 
         any_hs_active = true;
 

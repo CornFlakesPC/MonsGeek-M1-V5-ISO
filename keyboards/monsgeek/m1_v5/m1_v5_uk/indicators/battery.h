@@ -15,10 +15,8 @@ extern fader_t bat_charge_b;
 extern fader_t bat_query_faders[10];
 extern RGB     bat_query_color;
 
-#ifdef WIRELESS_ENABLE
 /* Update charging indicator and low-battery warning targets. */
 void bat_indicators(void);
 
 /* Update battery query display targets (call from frame callback). */
 void bat_query_update(void);
-#endif

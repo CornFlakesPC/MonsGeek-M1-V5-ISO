@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "indicators.h"
-
-#ifdef WIRELESS_ENABLE
 #include "wireless.h"
 #include "lowpower.h"
 
@@ -43,4 +41,3 @@ void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uin
     }
     hs_indicator_set_internal(index, rgb, interval, times, wls_indicator_blink_cb);
 }
-#endif

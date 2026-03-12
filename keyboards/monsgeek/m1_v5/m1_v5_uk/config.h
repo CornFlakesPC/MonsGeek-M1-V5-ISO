@@ -11,7 +11,6 @@
 #define BAT_FULL_PIN                        A15
 
 #define HS_RGB_INDICATOR_COUNT              99
-#define HS_RGB_BAT_COUNT                    1
 
 
 /* Device Connection RGB Indicator Light Index And Color */
@@ -40,10 +39,6 @@
 /* Status Indicator Lamp */
 #define HS_MATRIX_BLINK_INDEX_BAT           1
 #define HS_RGB_INDEX_CAPS                   52
-#define HS_RGB_INDEX_WIN_LOCK               80
-
-#define SYSTEM_WIN_PIN                      C15
-#define SYSTEM_MAC_PIN                      C14
 
 /* UART */
 #define UART_DRIVER                         SD3
