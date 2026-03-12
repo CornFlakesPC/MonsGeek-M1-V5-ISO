@@ -6,7 +6,7 @@
 #include "usb_main.h"
 
 #ifndef LPWR_TIMEOUT
-#    define LPWR_TIMEOUT 0 // 5min
+#    define LPWR_TIMEOUT 0
 #endif
 
 #ifndef LPWR_PRESLEEP_DELAY
@@ -21,20 +21,7 @@
 #    define LPWR_WAKEUP_DELAY 200
 #endif
 
-#ifdef TP_UART
-    #include "touch.h"
-#endif
-
-#ifdef GPIO_UART_ENABLE
-#include "iprint.h"
-#include <stdarg.h>
-#define DEBUG(fmt, ...) iprintf(fmt, ##__VA_ARGS__)
-#else
-#define DEBUG(fmt, ...)
-#endif
-
 static lpwr_state_t lpwr_state       = LPWR_NORMAL;
-static lpwr_mode_t lpwr_mode         = LPWR_MODE_TIMEOUT;
 static uint32_t lpwr_timeout_value   = LPWR_TIMEOUT;
 static uint32_t lpwr_timestamp       = 0x00;
 static lpwr_wakeupcd_t lpwr_wakeupcd = LPWR_WAKEUP_NONE;
@@ -57,18 +44,6 @@ lpwr_state_t lpwr_get_state(void) {
 
 void lpwr_set_state(lpwr_state_t state) {
     lpwr_state = state;
-}
-
-lpwr_mode_t lpwr_get_mode(void) {
-    return lpwr_mode;
-}
-
-void lpwr_set_mode(lpwr_mode_t mode) {
-    lpwr_mode = mode;
-}
-
-void lpwr_set_timeout_value(uint32_t timeout) {
-    lpwr_timeout_value = timeout;
 }
 
 uint32_t lpwr_timeout_value_read(void) {
@@ -246,9 +221,6 @@ void lpwr_presleep_cb(void) {
 #if defined(RGB_MATRIX_ENABLE)
     rgb_enable_bak = rgb_matrix_is_enabled();
     rgb_matrix_disable_noeeprom();
-#elif defined(RGBLIGHT_ENABLE)
-    rgb_enable_bak = rgblight_is_enabled();
-    rgblight_disable_noeeprom();
 #else
     rgb_enable_bak = false;
 #endif
@@ -269,29 +241,10 @@ void lpwr_stop_cb(void) {
 
     lpwr_stop_hook_pre();
     lpwr_enter_stop();
-    DEBUG("lpwr_get_sleep_wakeupcd = %d\r\n", lpwr_get_sleep_wakeupcd());
     switch (lpwr_get_sleep_wakeupcd()) {
         case LPWR_WAKEUP_UART: {
             lpwr_set_state(LPWR_STOP);
         } break;
-#ifdef TP_UART
-        case LPWR_WAKEUP_TP_PAD: {
-            // uint8_t data[3];
-            // touch_drivers_init(9600);
-            // if (touch_available()) touch_receive(data,3); 
-            // DEBUG("data[0] = %d %d %dr\n",data[0],data[1],data[2]);
-            // if (data[0] == 0x66 && data[2] != 0x32 && data[2] == 0x65) {
-                // lpwr_set_state(LPWR_WAKEUP); 
-            // }
-            // else{
-                // lpwr_set_state(LPWR_STOP);
-            // }
-
-            // if (wireless_get_current_devs() != DEVS_USB && *md_getp_state() == MD_STATE_CONNECTED){
-                lpwr_set_state(LPWR_WAKEUP); 
-            // }
-        } break;
-#endif
         default: {
             lpwr_set_state(LPWR_WAKEUP);
         } break;
@@ -306,16 +259,9 @@ void lpwr_wakeup_hook(void) {}
 void lpwr_wakeup_cb(void) __attribute__((weak));
 void lpwr_wakeup_cb(void) {
 
-    // if ((lpwr_get_sleep_wakeupcd() == LPWR_WAKEUP_TP_PAD) && (wireless_get_current_devs() != DEVS_USB) && (*md_getp_state() != MD_STATE_CONNECTED)){
-    //     lpwr_set_state(LPWR_STOP); 
-    //     return;
-    // }
-
     if (rgb_enable_bak) {
 #if defined(RGB_MATRIX_ENABLE)
         rgb_matrix_enable_noeeprom();
-#elif defined(RGBLIGHT_ENABLE)
-        rgblight_enable_noeeprom();
 #endif
     }
 
@@ -333,14 +279,12 @@ void lpwr_task(void) {
     switch (lpwr_get_state()) {
         case LPWR_NORMAL: {
             if (lpwr_is_allow_timeout()) {
-                DEBUG("lpwr_get_state = LPWR_NORMAL\r\n");
                 lpwr_update_timestamp();
                 lpwr_set_state(LPWR_PRESLEEP);
             }
         } break;
         case LPWR_PRESLEEP: {
             if (lpwr_is_allow_presleep()) {
-                DEBUG("lpwr_get_state = LPWR_PRESLEEP\r\n");
                 lpwr_presleep_cb();
                 lpwr_update_timestamp();
                 lpwr_set_state(LPWR_STOP);
@@ -348,14 +292,12 @@ void lpwr_task(void) {
         } break;
         case LPWR_STOP: {
             if (lpwr_is_allow_stop()) {
-                DEBUG("lpwr_get_state = LPWR_STOP\r\n");
                 lpwr_update_timestamp();
                 lpwr_stop_cb();
             }
         } break;
         case LPWR_WAKEUP: {
             if (lpwr_is_allow_wakeup()) {
-                DEBUG("lpwr_get_state = LPWR_WAKEUP\r\n");
                 lpwr_wakeup_cb();
                 lpwr_update_timestamp();
                 lpwr_set_state(LPWR_NORMAL);

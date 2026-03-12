@@ -4,8 +4,7 @@
 #pragma once
 
 typedef enum {
-    TRANSPORT_NONE,
-    TRANSPORT_USB,
+    TRANSPORT_USB = 1,
     TRANSPORT_WLS,
 } transport_t;
 

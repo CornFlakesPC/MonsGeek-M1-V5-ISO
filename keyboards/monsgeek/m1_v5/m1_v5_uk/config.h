@@ -53,7 +53,7 @@
 /* USB Suspend – controls LED shutdown timing when the host PC suspends.
  * NO_USB_STARTUP_CHECK is defined in wireless.mk when WIRELESS_ENABLE is set,
  *   disabling the blocking while-loop in protocol_pre_task().  This firmware
- *   handles USB suspend non-blockingly via usb_remote_wakeup() / usb_remote_host()
+ *   handles USB suspend non-blockingly via usb_remote_wakeup()
  *   in transport.c, letting the fader and lpwr state machine run normally.
  * USB_SUSPEND_WAKEUP_DELAY: ms to wait after host resume before re-init (QMK default: 200).
  * USB_POWER_DOWN_DELAY:     ms after host suspend signal before LEDs are powered off.
