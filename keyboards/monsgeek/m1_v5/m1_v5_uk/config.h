@@ -14,15 +14,15 @@
 #define HS_RGB_BAT_COUNT                    1
 
 
-/* Device Connection RGB Indicator Light Index And Color
- * Mapped to Q(BT1) W(BT2) E(BT3) R(BT4) T(BT5) Y(2G4) U(USB) */
-#define HS_RGB_BLINK_INDEX_BT1              50
-#define HS_RGB_BLINK_INDEX_BT2              49
-#define HS_RGB_BLINK_INDEX_BT3              48
-#define HS_RGB_BLINK_INDEX_BT4              47
-#define HS_RGB_BLINK_INDEX_BT5              46
-#define HS_RGB_BLINK_INDEX_2G4              45
-#define HS_RGB_BLINK_INDEX_USB              44
+/* Device Connection RGB Indicator Light Index And Color */
+/* Mapped to H(USB) J(BT1) K(BT2) L(BT3) ;(BT4) '(BT5) \(2G4) */
+#define HS_RGB_BLINK_INDEX_USB              58
+#define HS_RGB_BLINK_INDEX_BT1              59
+#define HS_RGB_BLINK_INDEX_BT2              60
+#define HS_RGB_BLINK_INDEX_BT3              61
+#define HS_RGB_BLINK_INDEX_BT4              62
+#define HS_RGB_BLINK_INDEX_BT5              63
+#define HS_RGB_BLINK_INDEX_2G4              64
 
 #define HS_COLOR_BT1                        RGB_CYAN
 #define HS_COLOR_BT2                        RGB_CYAN
@@ -72,6 +72,18 @@
 #define HS_USB_BLINK_COUNT                  6
 #define HS_WLS_BLINK_COUNT                  12
 #define HS_WLS_PAIR_BLINK_COUNT             75
+
+/* Mouse Keys — 3-speed constant mode, no acceleration.
+ * Default = slow.  LShift on Fn = custom ramped fast mode
+ * that steps through ACL1 → ACL2 over time. */
+#define MK_3_SPEED
+#define MK_MOMENTARY_ACCEL
+#define MK_C_OFFSET_UNMOD   2
+#define MK_C_INTERVAL_UNMOD 4
+#define MK_C_OFFSET_1       3
+#define MK_C_INTERVAL_1     4
+#define MK_C_OFFSET_2       6
+#define MK_C_INTERVAL_2     4
 
 /* Encoder */
 #define ENCODER_MAP_KEY_DELAY               1

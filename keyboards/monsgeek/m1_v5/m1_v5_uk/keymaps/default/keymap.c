@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
+#include "mousekey.h"
 #include "config.h"
 #ifdef WIRELESS_ENABLE
 #include "wireless.h"
@@ -50,6 +51,7 @@ enum custom_keycodes {
     FN_LAYER,                 // Dynamic function layer switch
     FN_STAT,                  // Fn + RCtrl: keyboard status overlay
     FN_HELP,                  // Fn + RAlt: shortcut help overlay
+    MS_RAMP,                  // Ramped mouse speed (slow → medium → fast)
 };
 
 #define _______ KC_TRNS
@@ -67,18 +69,18 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [MAC_FN] = LAYOUT( /* Mac Function */
         _______,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
-        _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
-        _______,  _______,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
+        _______,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
+        SYS_TOG,  _______,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
         _______,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
-        _______,  KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   KC_USB,   KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        _______,  _______,  _______,  _______,  _______,  HS_DIR,   _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_SPDD,
-        _______,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
-        _______,  GU_TOGG,  SYS_TOG,                      _______,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
+        _______,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
+        SYS_TOG,  GU_TOGG,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [XTRA] = LAYOUT( /* Extra */
         QK_BOOT,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  EE_CLR,   _______,
@@ -95,6 +97,14 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 static bool fn_stat_held = false;  // Fn + RCtrl: status overlay
 static bool fn_help_held = false;  // Fn + RAlt: help overlay
+
+/* Ramped mouse speed: steps through ACL1 → ACL2 while held.
+ * Resets to ACL1 whenever all movement keys are released. */
+#define MS_RAMP_STEP_MS 300
+static bool     ms_ramp_active  = false;
+static uint16_t ms_ramp_timer   = 0;
+static uint8_t  ms_ramp_level   = 0;
+static uint8_t  ms_move_held    = 0;  /* bitmask of active movement keys */
 
 #ifdef ENCODER_MAP_ENABLE
 const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
@@ -124,15 +134,61 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     }
 
     switch (keycode) {
+        case MS_UP:
+        case MS_DOWN:
+        case MS_LEFT:
+        case MS_RGHT: {
+            uint8_t bit = 1 << (keycode - MS_UP);
+            if (record->event.pressed) {
+                if (!ms_move_held && ms_ramp_active) {
+                    /* First movement key after idle — reset ramp. */
+                    if (ms_ramp_level != 0) {
+                        mousekey_off(MS_ACL2);
+                        mousekey_on(MS_ACL1);
+                        mousekey_send();
+                        ms_ramp_level = 0;
+                    }
+                    ms_ramp_timer = timer_read();
+                }
+                ms_move_held |= bit;
+            } else {
+                ms_move_held &= ~bit;
+                if (!ms_move_held && ms_ramp_active && ms_ramp_level != 0) {
+                    /* All movement released — reset to ACL1 for next move. */
+                    mousekey_off(MS_ACL2);
+                    mousekey_on(MS_ACL1);
+                    mousekey_send();
+                    ms_ramp_level = 0;
+                }
+            }
+            return true;  /* let QMK handle the actual movement */
+        }
+
+        case MS_RAMP:
+            if (record->event.pressed) {
+                ms_ramp_active = true;
+                ms_ramp_timer  = timer_read();
+                ms_ramp_level  = 0;
+                mousekey_on(MS_ACL1);
+                mousekey_send();
+            } else {
+                ms_ramp_active = false;
+                ms_ramp_level  = 0;
+                mousekey_off(MS_ACL1);
+                mousekey_off(MS_ACL2);
+                mousekey_send();
+            }
+            return false;
+
         case SYS_TOG:
             if (record->event.pressed) {
                 user_config.is_mac_mode = !user_config.is_mac_mode;
                 if (user_config.is_mac_mode) {
-                    rgb_matrix_hs_indicator_set(81, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
+                    rgb_matrix_hs_indicator_set(79, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
                     keymap_config.swap_lalt_lgui = true;
                     keymap_config.swap_ralt_rgui = true;
                 } else {
-                    rgb_matrix_hs_indicator_set(81, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
+                    rgb_matrix_hs_indicator_set(79, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
                     keymap_config.swap_lalt_lgui = false;
                     keymap_config.swap_ralt_rgui = false;
                 }
@@ -307,6 +363,13 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 }
 
 void matrix_scan_user(void) {
+    if (ms_ramp_active && ms_ramp_level == 0 &&
+        timer_elapsed(ms_ramp_timer) > MS_RAMP_STEP_MS) {
+        mousekey_off(MS_ACL1);
+        mousekey_on(MS_ACL2);
+        mousekey_send();
+        ms_ramp_level = 1;
+    }
 }
 
 void keyboard_post_init_user(void) {
@@ -364,9 +427,10 @@ bool hs_reset_settings_user(void) {
 // FN OVERLAY INDICATORS
 // ============================================================================
 
-/* Two-tone Fn layer: internal (keyboard-side) vs host (forwarded to PC). */
+/* Fn layer colors: internal (keyboard-side) vs host (forwarded to PC). */
 #define FN_CLR_INTERNAL 0x00, 0xFF, 0xFF  /* cyan: keyboard-internal actions */
 #define FN_CLR_HOST     0xFF, 0x00, 0xFF  /* magenta: forwarded to host */
+#define FN_CLR_MOUSE    0xFF, 0xFF, 0x00  /* yellow: mouse keys */
 #define FN_CLR_ON       0x00, 0xFF, 0x00  /* green: toggle is ON */
 #define FN_CLR_OFF      0xFF, 0x00, 0x00  /* red: toggle is OFF */
 
@@ -383,7 +447,7 @@ static void fn_toggle(uint8_t led, bool state) {
 static void fn_overlay_status(void) {
     fn_toggle(57, user_config.dir_flag);          /* game mode */
     fn_toggle(71, keymap_config.nkro);            /* NKRO */
-    fn_toggle(81, user_config.is_mac_mode);       /* Mac/Win */
+    fn_toggle(79, user_config.is_mac_mode);       /* Mac/Win (LCtrl) */
     if (!user_config.is_mac_mode) {
         fn_toggle(80, !keymap_config.no_gui);     /* Win Lock (Win only) */
     }
@@ -430,30 +494,40 @@ static void fn_overlay_help(void) {
     /* Row 1 */
     fn_set(9,  FN_CLR_INTERNAL);  /* RM_PREV */
 
-    /* Row 2: connectivity + system */
-    fn_set(50, FN_CLR_INTERNAL);  /* BT1 (Q) */
-    fn_set(49, FN_CLR_INTERNAL);  /* BT2 (W) */
-    fn_set(48, FN_CLR_INTERNAL);  /* BT3 (E) */
-    fn_set(47, FN_CLR_INTERNAL);  /* BT4 (R) */
-    fn_set(46, FN_CLR_INTERNAL);  /* BT5 (T) */
-    fn_set(45, FN_CLR_INTERNAL);  /* 2.4G (Y) */
-    fn_set(44, FN_CLR_INTERNAL);  /* USB (U) */
-    fn_set(43, FN_CLR_HOST);      /* Insert */
-    fn_set(41, FN_CLR_HOST);      /* Print Screen */
+    /* Row 2: mouse + system */
+    fn_set(50, FN_CLR_MOUSE);     /* MS_WHLU (Q) */
+    fn_set(49, FN_CLR_MOUSE);     /* MS_UP (W) */
+    fn_set(48, FN_CLR_MOUSE);     /* MS_WHLD (E) */
+    fn_set(47, FN_CLR_MOUSE);     /* MS_BTN3 (R) */
+    fn_set(43, FN_CLR_HOST);      /* Insert (I) */
+    fn_set(41, FN_CLR_HOST);      /* Print Screen (P) */
     fn_set(8,  FN_CLR_INTERNAL);  /* RM_SPDU */
 
-    /* Row 3 */
-    fn_set(57, FN_CLR_INTERNAL);  /* HS_DIR (game mode) */
+    /* Row 3: mouse + connectivity */
+    fn_set(53, FN_CLR_MOUSE);     /* MS_LEFT (A) */
+    fn_set(54, FN_CLR_MOUSE);     /* MS_DOWN (S) */
+    fn_set(55, FN_CLR_MOUSE);     /* MS_RGHT (D) */
+    fn_set(56, FN_CLR_MOUSE);     /* MS_BTN2 (F) */
+    fn_set(57, FN_CLR_INTERNAL);  /* HS_DIR (game mode, G) */
+    fn_set(58, FN_CLR_INTERNAL);  /* USB (H) */
+    fn_set(59, FN_CLR_INTERNAL);  /* BT1 (J) */
+    fn_set(60, FN_CLR_INTERNAL);  /* BT2 (K) */
+    fn_set(61, FN_CLR_INTERNAL);  /* BT3 (L) */
+    fn_set(62, FN_CLR_INTERNAL);  /* BT4 (;) */
+    fn_set(63, FN_CLR_INTERNAL);  /* BT5 (') */
+    fn_set(64, FN_CLR_INTERNAL);  /* 2.4G (\) */
     fn_set(7,  FN_CLR_INTERNAL);  /* RM_SPDD */
 
     /* Row 4 */
-    fn_set(74, FN_CLR_HOST);      /* Calculator */
-    fn_set(71, FN_CLR_INTERNAL);  /* NK_TOGG */
+    fn_set(78, FN_CLR_MOUSE);     /* MS_ACL2 fast (LShift) */
+    fn_set(74, FN_CLR_HOST);      /* Calculator (C) */
+    fn_set(71, FN_CLR_INTERNAL);  /* NK_TOGG (N) */
     fn_set(65, FN_CLR_INTERNAL);  /* RM_VALU */
     fn_set(6,  FN_CLR_INTERNAL);  /* RM_NEXT */
 
     /* Row 5 */
-    fn_set(81, FN_CLR_INTERNAL);  /* SYS_TOG */
+    fn_set(79, FN_CLR_INTERNAL);  /* SYS_TOG (LCtrl) */
+    fn_set(82, FN_CLR_MOUSE);     /* MS_BTN1 left click (Space) */
     if (!user_config.is_mac_mode) {
         fn_set(80, FN_CLR_INTERNAL);  /* GU_TOGG (Win only) */
     }
