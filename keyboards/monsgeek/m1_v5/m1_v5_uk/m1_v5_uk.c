@@ -256,7 +256,6 @@ bool lpwr_is_allow_presleep_hook(void) {
     /* Wait for all faders to reach zero before allowing sleep. */
     if (fader_get_board_current_val() > 0) return false;
     if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value) return false;
-    extern fader_t caps_lock_fader;
     if (caps_lock_fader.value > 0) return false;
     for (uint8_t i = 0; i < 10; i++) {
         if (bat_query_faders[i].value > 0) return false;

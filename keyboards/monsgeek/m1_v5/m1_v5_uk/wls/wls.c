@@ -94,7 +94,6 @@ bool hs_rgb_blink_hook(void) {
                  * restart the blink sequence and reset the phase.  But for
                  * asynchronous disconnects (module reports via UART) we do
                  * need to start the indicator here. */
-                extern bool indicators_any_blink_active(void);
                 if (!indicators_any_blink_active()) {
                     extern void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset);
                     wireless_devs_change_kb(wireless_get_current_devs(), wireless_get_current_devs(), false);

@@ -18,15 +18,13 @@ typedef struct {
 } hs_rgb_indicator_t;
 
 extern hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
+extern fader_t caps_lock_fader;
 
 /* Set a generic indicator (no completion callback). */
 void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
 
 /* Set an indicator with a completion callback. */
 void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t));
-
-/* Cancel an indicator by LED index. */
-void rgb_matrix_hs_set_remain_time(uint8_t index, uint8_t remain_time);
 
 /* Check whether an indicator is currently active on a given LED index. */
 bool hs_indicator_active_for_index(uint8_t index);

@@ -9,7 +9,6 @@
 #define HS_LED_BOOSTING_PIN                 D2 // LED BOOSTING
 
 #define BAT_FULL_PIN                        A15
-#define BAT_FULL_STATE                      1
 
 #define HS_RGB_INDICATOR_COUNT              99
 #define HS_RGB_BAT_COUNT                    1
@@ -23,8 +22,6 @@
 #define HS_RGB_BLINK_INDEX_BT4              47
 #define HS_RGB_BLINK_INDEX_BT5              46
 #define HS_RGB_BLINK_INDEX_2G4              45
-#define HS_RGB_BLINK_INDEX_WIN              80
-#define HS_RGB_BLINK_INDEX_MAC              81
 #define HS_RGB_BLINK_INDEX_USB              44
 
 #define HS_COLOR_BT1                        RGB_CYAN

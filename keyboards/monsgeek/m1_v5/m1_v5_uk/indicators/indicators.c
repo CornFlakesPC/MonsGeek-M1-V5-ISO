@@ -66,16 +66,6 @@ void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint
     hs_indicator_set_internal(index, rgb, interval, times, NULL);
 }
 
-void rgb_matrix_hs_set_remain_time(uint8_t index, uint8_t remain_time) {
-    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
-        if (hs_rgb_indicators[i].index == index) {
-            hs_rgb_indicators[i].times  = 0;
-            hs_rgb_indicators[i].active = false;
-            break;
-        }
-    }
-}
-
 bool hs_indicator_active_for_index(uint8_t index) {
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].index == index)
