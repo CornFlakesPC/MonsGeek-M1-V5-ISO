@@ -7,5 +7,4 @@
 #include "indicators/indicators.h"
 #include "indicators/fader.h"
 
-// Battery query flag for RGB record functionality
 extern bool rk_bat_req_flag;

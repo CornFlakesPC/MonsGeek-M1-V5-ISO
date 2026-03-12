@@ -1,41 +1,23 @@
 // Copyright 2024 yangzheng20003 (@yangzheng20003)
+// Copyright 2026 Dennis Marttinen (@twelho)
 // SPDX-License-Identifier: GPL-2.0-or-later
-//
-// M1 V5 UK Default Keymap
-// Features:
-// - Windows/Mac system toggle with smart key swapping
-// - Gaming mode (WASD → arrow keys)
-// - RGB recording and playback
-// - Control app mode (Right Ctrl → App key)
-// - Mac-specific Siri activation
 
 #include QMK_KEYBOARD_H
-#include "rgb_record/rgb_record.h"
 #include "config.h"
 #ifdef WIRELESS_ENABLE
 #include "wireless.h"
 #endif
 
-// RGB record variables
-static uint32_t rec_time;
-static bool no_record_fg;
-HSV start_hsv;
-RGB rgb_test_open;
-
-extern void record_rgbmatrix_increase(uint8_t *last_mode);
-void rgb_matrix_hs_set_remain_time(uint8_t index, uint8_t remain_time);
-
-// External typedef and variable declarations
 typedef union {
     uint32_t raw;
     struct {
         uint8_t flag : 1;
         uint8_t devs : 3;
-        uint8_t record_channel : 4;
-        uint8_t record_last_mode;
+        uint8_t _reserved1 : 4;
+        uint8_t _reserved2;
         uint8_t last_btdevs : 3;
         uint8_t dir_flag : 1;
-        uint8_t _reserved : 1;
+        uint8_t _reserved3 : 1;
         uint8_t is_mac_mode : 1;
         uint8_t swap_lalt_lgui : 1;
         uint8_t swap_ralt_rgui : 1;
@@ -62,28 +44,15 @@ enum layers {
 };
 
 enum custom_keycodes {
-    // System and user preference keycodes
-    SYS_TOG = SAFE_RANGE,  // Toggle Windows/Mac mode
-    RL_MOD,                   // Cycle RGB lighting modes
+    SYS_TOG = SAFE_RANGE,     // Toggle Windows/Mac mode
     HS_SIRI,                  // Activate Siri (Mac)
-
-    // RGB recording and playback
-    RP_P0,                    // RGB pattern slot 0
-    RP_P1,                    // RGB pattern slot 1
-    RP_P2,                    // RGB pattern slot 2
-    RP_END,                   // Start/stop recording
-
-    // Gaming and accessibility
     HS_DIR,                   // Toggle gaming mode (WASD → arrows)
-
-    // Fn sub-modes (while Fn is held)
     FN_LAYER,                 // Dynamic function layer switch
     FN_STAT,                  // Fn + RCtrl: keyboard status overlay
     FN_HELP,                  // Fn + RAlt: shortcut help overlay
 };
 
 #define _______ KC_TRNS
-#define ________ HS_BLACK
 
 // clang-format off
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
@@ -120,32 +89,6 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______,  _______,  _______,                      _______,                                _______,  _______,  _______,  _______,  _______,  _______)
 };
 
-const uint16_t PROGMEM rgbrec_default_effects[RGBREC_CHANNEL_NUM][MATRIX_ROWS][MATRIX_COLS] = {
-    [0] = LAYOUT(
-       HS_GREEN, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       ________, ________, HS_GREEN, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________,           ________,
-       ________, HS_GREEN, HS_GREEN, HS_GREEN, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, HS_GREEN, ________,
-       ________, ________, ________,                     ________,                               ________, ________, ________, HS_GREEN, HS_GREEN, HS_GREEN),
-
-    [1] = LAYOUT(
-       ________, HS_RED,   HS_RED,   HS_RED,   ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       ________, HS_RED,   HS_RED,   HS_RED,   HS_RED,   HS_RED,   ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       HS_RED,   HS_RED,   HS_RED,   HS_RED,   HS_RED,   ________, ________, ________, ________, ________, ________, ________, ________,           ________,
-       ________, HS_RED,   HS_RED,   HS_RED,   ________, HS_RED,   ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       HS_RED,   ________, ________, ________, ________, HS_RED,   ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       HS_RED,   ________, HS_RED,                       ________,                               ________, ________, ________, ________, ________, ________),
-
-    [2] = LAYOUT(
-       HS_BLUE,  ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       ________, HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  ________, ________, ________, ________, ________, ________, ________,
-       ________, HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  ________, ________, ________, ________, ________, ________, ________,           ________,
-       ________, HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  HS_BLUE,  ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       ________, ________, ________, HS_BLUE,  HS_BLUE,  ________, ________, ________, ________, ________, ________, ________, ________, ________, ________,
-       ________, ________, ________,                     ________,                               ________, ________, ________, ________, ________, ________),
-};
-
 // ============================================================================
 // KEYMAP STATE VARIABLES
 // ============================================================================
@@ -176,23 +119,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             case FN_HELP:
                 break;
             default:
-                return false;
-        }
-    }
-
-    if (rgbrec_is_started()) {
-        switch (keycode) {
-            case RP_P0:
-            case RP_P1:
-            case RP_P2:
-            case RP_END:
-            case RM_NEXT:
-            case RM_PREV:
-                break;
-            default:
-                if (!IS_QK_MOMENTARY(keycode) && record->event.pressed) {
-                    rgbrec_register_record(keycode, record);
-                }
                 return false;
         }
     }
@@ -236,100 +162,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 }
             }
             return true;
-
-        case RP_P0:
-            if (record->event.pressed) {
-                user_config.record_channel = 0;
-                rgbrec_read_current_channel(user_config.record_channel);
-                rgbrec_end(user_config.record_channel);
-                user_config_write();
-                rgbrec_show(user_config.record_channel);
-            }
-            return false;
-
-        case RP_P1:
-            if (record->event.pressed) {
-                user_config.record_channel = 1;
-                rgbrec_read_current_channel(user_config.record_channel);
-                rgbrec_end(user_config.record_channel);
-                user_config_write();
-                rgbrec_show(user_config.record_channel);
-            }
-            return false;
-
-        case RP_P2:
-            if (record->event.pressed) {
-                user_config.record_channel = 2;
-                rgbrec_read_current_channel(user_config.record_channel);
-                rgbrec_end(user_config.record_channel);
-                user_config_write();
-                rgbrec_show(user_config.record_channel);
-            }
-            return false;
-
-        case RP_END:
-            if (record->event.pressed) {
-                if (rgb_matrix_get_mode() != RGB_MATRIX_CUSTOM_RGBR_PLAY) {
-                    return false;
-                }
-                if (!rgbrec_is_started()) {
-                    rgbrec_start(user_config.record_channel);
-                    no_record_fg = false;
-                    rec_time     = timer_read32();
-                    rgbrec_set_close_all(HSV_BLACK);
-                } else {
-                    rec_time = 0;
-                    rgbrec_end(user_config.record_channel);
-                }
-            }
-            return false;
-        case RM_SATU:
-            if (record->event.pressed) {
-                record_color_hsv(true);
-            }
-            return false;
-        case RM_SATD:
-            if (record->event.pressed) {
-                record_color_hsv(false);
-            }
-            return false;
-        case RM_NEXT:
-        case RM_PREV:
-            if (record->event.pressed) {
-                if (rgb_matrix_get_mode() == RGB_MATRIX_CUSTOM_RGBR_PLAY) {
-                    if (rgbrec_is_started()) {
-                        rgbrec_read_current_channel(user_config.record_channel);
-                        rgbrec_end(user_config.record_channel);
-                        no_record_fg = false;
-                    }
-                    if (user_config.record_last_mode != 0xFF)
-                        rgb_matrix_mode(user_config.record_last_mode);
-                    else
-                        rgb_matrix_mode(RGB_MATRIX_DEFAULT_MODE);
-                    user_config_write();
-                    start_hsv = rgb_matrix_get_hsv();
-                    return false;
-                }
-                if (keycode == RM_NEXT)
-                    record_rgbmatrix_increase(&(user_config.record_last_mode));
-                else
-                    record_rgbmatrix_decrease(&(user_config.record_last_mode));
-                user_config_write();
-                start_hsv = rgb_matrix_get_hsv();
-            }
-            return false;
-
-        case RL_MOD:
-            if (record->event.pressed) {
-                // Cycle through RGB matrix modes
-                uint8_t mode = rgb_matrix_get_mode();
-                if (mode < RGB_MATRIX_EFFECT_MAX - 1) {
-                    rgb_matrix_mode(mode + 1);
-                } else {
-                    rgb_matrix_mode(1);
-                }
-            }
-            return false;
 
         case HS_SIRI:
             if (record->event.pressed) {
@@ -492,8 +324,6 @@ void keyboard_post_init_user(void) {
     /* Win Lock always starts disabled. */
     keymap_config.no_gui = false;
 
-    rgbrec_init(user_config.record_channel);
-    start_hsv = rgb_matrix_get_hsv();
 }
 
 /* XTRA layer indicators — persistent (interval=0) indicators that
@@ -539,9 +369,6 @@ bool hs_reset_settings_user(void) {
 #define FN_CLR_HOST     0xFF, 0x00, 0xFF  /* magenta: forwarded to host */
 #define FN_CLR_ON       0x00, 0xFF, 0x00  /* green: toggle is ON */
 #define FN_CLR_OFF      0xFF, 0x00, 0x00  /* red: toggle is OFF */
-
-#define XTRA_LED_BOOT  23  /* ESC position */
-#define XTRA_LED_EECLR 10  /* DEL position */
 
 static void fn_set(uint8_t led, uint8_t r, uint8_t g, uint8_t b) {
     indicators_set_layer_key(led, (RGB){r, g, b});

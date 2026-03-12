@@ -1,4 +1,4 @@
-// Minimal test keymap — USB + RGB matrix only, no wireless/rgb_record.
+// Minimal test keymap — USB + RGB matrix only, no wireless.
 
 #include QMK_KEYBOARD_H
 

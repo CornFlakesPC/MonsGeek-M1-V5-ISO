@@ -9,7 +9,6 @@
 
 #ifdef WIRELESS_ENABLE
 #    include "indicators/wls_indicator.h"
-#    include "rgb_record/rgb_record.h"
 #    include "wls/wls.h"
 #    include "wireless.h"
 #    include "usb_main.h"
@@ -32,15 +31,12 @@ __attribute__((weak)) bool hs_reset_settings_user(void);
 void hs_reset_settings(void);
 
 bool     wireless_ready        = false;
-bool     inqbat_flag           = false;
-bool     mac_status            = false;
 bool     charging_state        = false;
 bool     bat_full_flag         = false;
 bool     enable_bat_indicators = true;
 uint32_t bat_indicator_cnt     = 0;
 bool     lower_sleep           = false;
 bool     rk_bat_req_flag       = false;
-uint8_t  buff[]                = {14, 8, 2, 1, 1, 1, 1, 1, 1, 1, 0};
 
 
 void eeconfig_confinfo_update(uint32_t raw) {
@@ -57,21 +53,6 @@ void eeconfig_confinfo_default(void) {
     confinfo.devs        = 0; // DEVS_USB
     confinfo.last_btdevs = 1;
     eeconfig_confinfo_update(confinfo.raw);
-
-#ifdef WIRELESS_ENABLE
-    /* Sync EEPROM hue/sat indices with the defaults from keyboard.json
-     * so that HUE+/HUE- cycling starts from the correct position after EE_CLR */
-    {
-        uint8_t hue_idx = find_hue_index(RGB_MATRIX_DEFAULT_HUE);
-        uint8_t sat_idx = find_sat_index(hue_idx, RGB_MATRIX_DEFAULT_SAT);
-        eeconfig_update_kb_datablock(&sat_idx, SAT_INDEX_DATABLOCK_OFFSET, 1);
-        eeconfig_update_kb_datablock(&hue_idx, HUE_INDEX_DATABLOCK_OFFSET, 1);
-    }
-#endif
-
-#ifdef RGBLIGHT_ENABLE
-    rgblight_mode(buff[0]);
-#endif
 }
 
 void eeconfig_confinfo_init(void) {
@@ -463,84 +444,6 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
 }
 #endif
 
-#ifdef RGBLIGHT_ENABLE
-void im_rgblight_increase(void) {
-    HSV rgb;
-    uint8_t moude;
-    static uint8_t mode = 0;
-
-    moude = rgblight_get_mode();
-    if (moude == 1) {
-        rgb = rgblight_get_hsv();
-        if (rgb.h == 0 && rgb.s != 0)
-            mode = 3;
-        else
-            mode = 9;
-        switch (rgb.h) {
-            case 40: {
-                mode = 4;
-            } break;
-            case 80: {
-                mode = 5;
-            } break;
-            case 120: {
-                mode = 6;
-            } break;
-            case 160: {
-                mode = 7;
-            } break;
-            case 200: {
-                mode = 8;
-            } break;
-            default:
-                break;
-        }
-    }
-
-    mode++;
-    if (mode == 11) mode = 0;
-    if (mode == 10) {
-        rgb = rgblight_get_hsv();
-        rgblight_sethsv(0, 255, rgb.v);
-        rgblight_disable();
-    } else {
-        rgblight_enable();
-        rgblight_mode(buff[mode]);
-    }
-
-    rgb = rgblight_get_hsv();
-    switch (mode) {
-        case 3: {
-            rgblight_sethsv(0, 255, rgb.v);
-        } break;
-        case 4: {
-            rgblight_sethsv(40, 255, rgb.v);
-        } break;
-        case 5: {
-            rgblight_sethsv(80, 255, rgb.v);
-        } break;
-        case 6: {
-            rgblight_sethsv(120, 255, rgb.v);
-        } break;
-        case 7: {
-            rgblight_sethsv(160, 255, rgb.v);
-        } break;
-        case 8: {
-            rgblight_sethsv(200, 255, rgb.v);
-        } break;
-        case 9: {
-            rgblight_sethsv(0, 0, rgb.v);
-        } break;
-        case 0: {
-            rgblight_set_speed(255);
-        } break;
-        default: {
-            rgblight_set_speed(200);
-        } break;
-    }
-}
-#endif
-
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 #ifdef WIRELESS_ENABLE
     if (*md_getp_state() == MD_STATE_CONNECTED) {
@@ -766,15 +669,6 @@ void hs_reset_settings(void) {
     enable_bat_indicators = false;
     eeconfig_init();
     eeconfig_update_rgb_matrix_default();
-
-#    ifdef RGBLIGHT_ENABLE
-    extern void rgblight_init(void);
-    is_rgblight_initialized = false;
-    rgblight_init();
-    eeconfig_update_rgblight_default();
-    rgblight_enable();
-#    endif
-
     eeconfig_read_keymap(&keymap_config);
 
     if (hs_reset_settings_user() != true) {
@@ -805,14 +699,8 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
 
 
 
-#ifdef RGBLIGHT_ENABLE
-    if (rgb_matrix_indicators_advanced_rgblight(led_min, led_max) != true) {
-        return false;
-    }
-#endif
-
 #ifdef WIRELESS_ENABLE
-    if (enable_bat_indicators && !inqbat_flag) {
+    if (enable_bat_indicators) {
         bat_indicators();
         bat_indicator_cnt = timer_read32();
     }
