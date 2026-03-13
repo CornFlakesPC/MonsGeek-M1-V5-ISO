@@ -34,13 +34,16 @@ void bat_indicators(void) {
     }
 
     /* Charging LED color target — faded per-channel by the frame callback.
-     * Yellow while charging, green when full (or off in USB-only mode). */
+     * Yellow while charging, green when full.  The green "full" indicator
+     * is hidden when the board is used purely as a wired USB keyboard
+     * (DIP middle position or USB profile selected and connected). */
     extern bool dip_usb_only;
+    bool usb_connected = (wireless_get_current_devs() == DEVS_USB) && indicators_is_connected();
     if (charging_state && !latched_full) {
         fader_set_target(&bat_charge_r, 0xFF, now);
         fader_set_target(&bat_charge_g, 0xFF, now);
         fader_set_target(&bat_charge_b, 0x00, now);
-    } else if (charging_state && latched_full && !dip_usb_only) {
+    } else if (charging_state && latched_full && !dip_usb_only && !usb_connected) {
         fader_set_target(&bat_charge_r, 0x00, now);
         fader_set_target(&bat_charge_g, 0xFF, now);
         fader_set_target(&bat_charge_b, 0x00, now);
