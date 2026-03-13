@@ -34,12 +34,10 @@ host_driver_t wireless_driver = {
 };
 
 void wireless_init(void) {
-
     md_init();
 }
 
 uint8_t wireless_keyboard_leds(void) {
-
     if (*md_getp_state() == MD_STATE_CONNECTED) {
         return *md_getp_indicator();
     }
@@ -234,7 +232,6 @@ void wireless_post_task(void) __attribute__((weak));
 void wireless_post_task(void) {}
 
 void wireless_task(void) {
-
     lpwr_task();
     md_main_task();
     wireless_post_task();

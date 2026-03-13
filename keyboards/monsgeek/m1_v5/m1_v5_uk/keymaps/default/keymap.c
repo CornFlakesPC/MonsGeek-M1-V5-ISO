@@ -34,7 +34,6 @@ void user_config_write(void) {
     eeconfig_update_user(user_config.raw);
 }
 
-
 enum layers {
     BASE = 0,
     MAC_FN,

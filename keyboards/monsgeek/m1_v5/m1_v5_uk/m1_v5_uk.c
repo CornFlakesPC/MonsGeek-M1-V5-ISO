@@ -22,7 +22,6 @@ typedef union {
 } confinfo_t;
 confinfo_t confinfo;
 
-
 // Weak function declaration for user override
 __attribute__((weak)) bool hs_reset_settings_user(void);
 void hs_reset_settings(void);
@@ -34,7 +33,6 @@ bool     enable_bat_indicators = true;
 uint32_t bat_indicator_cnt     = 0;
 bool     lower_sleep           = false;
 bool     rk_bat_req_flag       = false;
-
 
 void eeconfig_confinfo_update(uint32_t raw) {
     eeconfig_update_kb_datablock(&raw, CONFINFO_RAW_DATABLOCK_OFFSET, sizeof(raw));
@@ -91,10 +89,7 @@ void keyboard_post_init_kb(void) {
     }
 
     gpio_set_pin_output(LED_POWER_EN_PIN);
-    gpio_write_pin_high(LED_POWER_EN_PIN);
-
     gpio_set_pin_output(HS_LED_BOOSTING_PIN);
-    gpio_write_pin_high(HS_LED_BOOSTING_PIN);
 
 #ifdef MM_BT_DEF_PIN
     setPinInputHigh(MM_BT_DEF_PIN);
@@ -159,9 +154,7 @@ void suspend_power_down_kb(void) {
 }
 
 void suspend_wakeup_init_kb(void) {
-    /* Power pins back on — the frame callback takes over from here. */
-    gpio_write_pin_high(LED_POWER_EN_PIN);
-    gpio_write_pin_high(HS_LED_BOOSTING_PIN);
+    /* LED power pins are managed by the frame callback in indicators.c. */
     fader_set_suspending(false);
 
     /* Don't reset board_current_val — the fader resumes from wherever
@@ -384,7 +377,6 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
                 hs_rgb_blink_set_timer(timer_read32());
             }
         } break;
-
         case KC_USB: {
             uint8_t mode = confinfo.devs;
             hs_modeio_detection(true, &mode, confinfo.last_btdevs);
@@ -622,9 +614,7 @@ void lpwr_wakeup_hook(void) {
     fader_set_suspending(false);
     fader_set_board_current_val(0);
 
-    /* Power pins on — frame callback takes over management from here. */
-    gpio_write_pin_high(LED_POWER_EN_PIN);
-    gpio_write_pin_high(HS_LED_BOOSTING_PIN);
+    /* LED power pins are managed by the frame callback in indicators.c. */
 }
 
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {

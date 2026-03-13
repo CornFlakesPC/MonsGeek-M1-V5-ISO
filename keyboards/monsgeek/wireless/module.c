@@ -57,8 +57,7 @@
 #define USBCONCAT(a, b) a##b
 #define USBSTR(s) USBCONCAT(L, s)
 
-typedef struct
-{
+typedef struct {
     uint8_t state;
     uint8_t indicator;
     uint8_t version;
@@ -77,7 +76,6 @@ static md_info_t md_info = {
 };
 
 static void md_send_ack(void) {
-
     uint8_t sdata[0x03] = {0x61, 0x0D, 0x0A};
     uart_transmit(sdata, sizeof(sdata));
 }
@@ -159,7 +157,7 @@ static void md_receive_msg_task(void) {
                     return;
                 }
 
-                // raw data
+                // Raw data
                 if ((md_rev_payload[0] == MD_REV_CMD_RAW) && (md_rev_payload[1] == MD_REV_CMD_RAW_OUT)) {
                     md_rev_payload[data_count++] = data;
                     data_remain                  = data + 1;
@@ -270,7 +268,6 @@ static void md_send_pkt_task(void) {
 }
 
 void md_init(void) {
-
     uart_init(MD_BAUD_RATE);
     smsg_init();
 
@@ -278,38 +275,31 @@ void md_init(void) {
 }
 
 void md_main_task(void) {
-
     md_send_pkt_task();
     md_receive_msg_task();
 }
 
 uint8_t *md_getp_state(void) {
-
     return &md_info.state;
 }
 
 uint8_t *md_getp_bat(void) {
-
     return &md_info.bat;
 }
 
 uint8_t *md_getp_indicator(void) {
-
     return &md_info.indicator;
 }
 
 uint8_t md_get_version(void) {
-
     return md_info.version;
 }
 
 void md_send_pkt(uint8_t *data, uint32_t len) {
-
     if (!data || !len) {
         return;
     }
 
-    // send
     uart_transmit(data, len);
 }
 
@@ -467,7 +457,6 @@ void md_send_raw(uint8_t *data, uint8_t length) {
 
 void md_devs_change(uint8_t devs, bool reset) __attribute__((weak));
 void md_devs_change(uint8_t devs, bool reset) {
-
     switch (devs) {
         case DEVS_USB: {
             md_send_devctrl(MD_SND_CMD_DEVCTRL_USB);
@@ -533,12 +522,10 @@ void md_devs_change(uint8_t devs, bool reset) {
 }
 
 bool md_inquire_bat(void) {
-
     if (smsg_is_busy()) {
         return false;
     }
 
     md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
-
     return true;
 }

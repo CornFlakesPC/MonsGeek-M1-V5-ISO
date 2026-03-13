@@ -12,7 +12,6 @@
 
 #define HS_RGB_INDICATOR_COUNT              99
 
-
 /* Device Connection RGB Indicator Light Index And Color */
 /* Mapped to H(USB) J(BT1) K(BT2) L(BT3) ;(BT4) '(BT5) \(2G4) */
 #define HS_RGB_BLINK_INDEX_USB              58

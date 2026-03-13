@@ -327,7 +327,6 @@ void rgb_matrix_hs_indicator(void) {
     }
 
     /* --- 7. LED power management ---------------------------------------- */
-#ifdef LED_POWER_EN_PIN
     if (!suspending) {
         bool leds_needed = board_val > 0
             || (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value)
@@ -344,5 +343,4 @@ void rgb_matrix_hs_indicator(void) {
         gpio_write_pin(LED_POWER_EN_PIN, leds_needed);
         gpio_write_pin(HS_LED_BOOSTING_PIN, leds_needed && !charging_state);
     }
-#endif
 }
