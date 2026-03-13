@@ -171,6 +171,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     switch (keycode) {
         case KB_LOCK:
             if (record->event.pressed) {
+                /* Switch wireless module to USB mode to stop BT/2.4G.
+                 * Flush synchronously — kb_locked skips wireless_task(). */
+                md_send_devctrl(MD_SND_CMD_DEVCTRL_USB);
+                while (smsg_is_busy()) wireless_task();
                 kb_locked  = true;
                 unlock_pos = 0;
                 /* Force all layers off and clear held state so the Fn
@@ -183,8 +187,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 rk_bat_req_flag = false;
                 indicators_hide_layer();
                 clear_keyboard();
-                /* Switch wireless module to USB mode to stop BT/2.4G. */
-                md_send_devctrl(MD_SND_CMD_DEVCTRL_USB);
                 /* Lock feedback: brief red flash on arrow cluster, then LEDs off. */
                 rgb_matrix_hs_indicator_set(3, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* LEFT */
                 rgb_matrix_hs_indicator_set(4, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */
