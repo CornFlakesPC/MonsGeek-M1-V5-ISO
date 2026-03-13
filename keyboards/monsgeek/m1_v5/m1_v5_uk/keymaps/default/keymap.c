@@ -98,7 +98,7 @@ static bool fn_help_held = false;  // Fn + RAlt: help overlay
 
 /* Transport lock — blocks all output until the Konami Code is entered.
  * Sequence: ↑ ↑ ↓ ↓ ← → ← →  */
-static bool    kb_locked       = false;
+bool           kb_locked       = false;
 static uint8_t unlock_pos      = 0;
 static uint8_t kb_lock_saved_v = 0;
 static const uint16_t unlock_seq[] = {
@@ -135,8 +135,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 if (unlock_pos >= UNLOCK_SEQ_LEN) {
                     kb_locked  = false;
                     unlock_pos = 0;
-                    /* Restore board brightness from before lock. */
+                    /* Restore board brightness and wireless connection. */
                     fader_set_board_user_val(kb_lock_saved_v);
+                    wireless_devs_change(wireless_get_current_devs(),
+                                         wireless_get_current_devs(), false);
                     /* Unlock feedback: brief green flash on arrow cluster. */
                     rgb_matrix_hs_indicator_set(3, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* LEFT */
                     rgb_matrix_hs_indicator_set(4, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* DOWN */
@@ -180,6 +182,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 rk_bat_req_flag = false;
                 indicators_hide_layer();
                 clear_keyboard();
+                /* Switch wireless module to USB mode to stop BT/2.4G. */
+                md_send_devctrl(MD_SND_CMD_DEVCTRL_USB);
                 /* Lock feedback: brief red flash on arrow cluster, then LEDs off. */
                 rgb_matrix_hs_indicator_set(3, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* LEFT */
                 rgb_matrix_hs_indicator_set(4, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */

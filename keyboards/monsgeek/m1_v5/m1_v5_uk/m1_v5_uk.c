@@ -243,8 +243,8 @@ bool lpwr_is_allow_presleep_hook(void) {
 }
 
 void wireless_post_task(void) {
+    if (kb_locked) return;
     hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
-    /* Battery/charging state polling is in matrix_scan_kb(). */
 }
 
 uint32_t wls_process_long_press(uint32_t trigger_time, void *cb_arg) {
@@ -393,6 +393,13 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
 }
 
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
+    if (kb_locked) {
+        /* Still call process_record_user so the unlock sequence works,
+         * but skip all wireless activity tracking and key processing. */
+        process_record_user(keycode, record);
+        return false;
+    }
+
     if (*md_getp_state() == MD_STATE_CONNECTED) {
         hs_rgb_blink_set_timer(timer_read32());
     }
@@ -483,8 +490,10 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 void matrix_scan_kb(void) {
     /* Guard: matrix_scan_kb() can be called before keyboard_post_init_kb() (e.g. by
      * bootmagic, required by VIA). The wireless/smsg subsystem isn't initialised at
-     * that point, so skip all wireless work until post-init has run. */
-    if (!wireless_ready) return;
+     * that point, so skip all wireless work until post-init has run.
+     * Also skip when transport-locked — no need to poll charging or send
+     * devctrl commands, and we don't want activity to delay sleep. */
+    if (!wireless_ready || kb_locked) return;
 
     static uint32_t hs_current_time = 0;
     uint8_t hs_now_mode;
@@ -608,6 +617,12 @@ void hs_reset_settings(void) {
 }
 
 void lpwr_wakeup_hook(void) {
+    if (kb_locked) {
+        /* Don't start a connection attempt — go straight back to sleep. */
+        lpwr_set_timeout_manual(true);
+        return;
+    }
+
     hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
 
     /* Reset fader for smooth fade-up from black. */

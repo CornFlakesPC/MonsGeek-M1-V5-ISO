@@ -8,3 +8,4 @@
 #include "indicators/fader.h"
 
 extern bool rk_bat_req_flag;
+extern bool kb_locked;
