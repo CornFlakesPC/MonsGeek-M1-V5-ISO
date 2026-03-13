@@ -68,17 +68,17 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KB_LOCK,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        _______,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
         MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
-        SYS_TOG,  _______,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  _______,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
         KB_LOCK,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        _______,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
         MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
-        SYS_TOG,  GU_TOGG,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
+        _______,  GU_TOGG,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [XTRA] = LAYOUT( /* Extra */
         QK_BOOT,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  EE_CLR,   _______,
@@ -250,11 +250,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 user_config.is_mac_mode = !user_config.is_mac_mode;
                 if (user_config.is_mac_mode) {
-                    rgb_matrix_hs_indicator_set(79, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
+                    rgb_matrix_hs_indicator_set(52, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
                     keymap_config.swap_lalt_lgui = true;
                     keymap_config.swap_ralt_rgui = true;
                 } else {
-                    rgb_matrix_hs_indicator_set(79, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
+                    rgb_matrix_hs_indicator_set(52, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
                     keymap_config.swap_lalt_lgui = false;
                     keymap_config.swap_ralt_rgui = false;
                 }
@@ -513,7 +513,7 @@ static void fn_toggle(uint8_t led, bool state) {
 static void fn_overlay_status(void) {
     fn_toggle(57, user_config.dir_flag);          /* game mode */
     fn_toggle(71, keymap_config.nkro);            /* NKRO */
-    fn_toggle(79, user_config.is_mac_mode);       /* Mac/Win (LCtrl) */
+    fn_toggle(52, user_config.is_mac_mode);       /* Mac/Win (Caps) */
     if (!user_config.is_mac_mode) {
         fn_toggle(80, !keymap_config.no_gui);     /* Win Lock (Win only) */
     }
@@ -591,7 +591,7 @@ static void fn_overlay_help(void) {
     fn_set(6,  FN_CLR_INTERNAL);  /* RM_NEXT */
 
     /* Row 5 */
-    fn_set(79, FN_CLR_INTERNAL);  /* SYS_TOG (LCtrl) */
+    fn_set(52, FN_CLR_INTERNAL);  /* SYS_TOG (Caps) */
     fn_set(82, FN_CLR_MOUSE);     /* MS_BTN1 left click (Space) */
     if (!user_config.is_mac_mode) {
         fn_set(80, FN_CLR_INTERNAL);  /* GU_TOGG (Win only) */

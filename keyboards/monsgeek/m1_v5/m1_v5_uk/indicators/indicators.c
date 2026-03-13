@@ -11,8 +11,6 @@
 
 hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
 
-/* Caps lock fader (status LED, doesn't dim the board). */
-fader_t caps_lock_fader = {0};
 
 /* Layer overlay — per-LED color targets with per-LED interpolation.
  * layer_target[]: set by the overlay function each frame (zeroed first).
@@ -38,7 +36,9 @@ bool indicators_leds_needed(void) {
         return true;
     if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value)
         return true;
-    if (host_keyboard_led_state().caps_lock || caps_lock_fader.value > 0)
+    if (host_keyboard_led_state().caps_lock || indicators_caps_led_active()
+        || layer_target[HS_RGB_INDEX_CAPS].r | layer_target[HS_RGB_INDEX_CAPS].g
+        | layer_target[HS_RGB_INDEX_CAPS].b)
         return true;
     if (layer_requested || layer_fader.value > 0 || layer_fader.target > 0)
         return true;
@@ -51,6 +51,11 @@ bool indicators_leds_needed(void) {
             return true;
     }
     return false;
+}
+
+bool indicators_caps_led_active(void) {
+    RGB *c = &layer_current[HS_RGB_INDEX_CAPS];
+    return c->r | c->g | c->b;
 }
 
 void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t)) {
@@ -66,7 +71,7 @@ void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_
      * If so, start with a dark phase (even times) so the overlay color
      * fades out smoothly before the blink starts.  Otherwise start
      * bright (odd times) for immediate response. */
-    bool led_is_lit = (index < RGB_MATRIX_LED_COUNT && layer_fader.value > 0 &&
+    bool led_is_lit = (index < RGB_MATRIX_LED_COUNT &&
                        (layer_current[index].r || layer_current[index].g || layer_current[index].b ||
                         layer_target[index].r  || layer_target[index].g  || layer_target[index].b));
 
@@ -157,7 +162,7 @@ void rgb_matrix_hs_indicator(void) {
     /* When suspending (USB or wireless presleep), drive all targets to zero
      * so every fader fades out smoothly before power is cut. */
     if (suspending) {
-        fader_set_target(&caps_lock_fader, 0, now);
+        layer_target[HS_RGB_INDEX_CAPS] = (RGB){0, 0, 0};
         fader_set_target(&bat_charge_r, 0, now);
         fader_set_target(&bat_charge_g, 0, now);
         fader_set_target(&bat_charge_b, 0, now);
@@ -230,6 +235,19 @@ void rgb_matrix_hs_indicator(void) {
 
     /* Per-LED color interpolation: each channel steps toward its target.
      * This handles add, remove, and recolor of individual LEDs smoothly. */
+    /* Inject caps lock color into the layer target for LED 52.
+     * Priority: blink indicator > layer overlay > caps lock > off.
+     * The keymap has already set layer_target[52] if the overlay wants it;
+     * we only inject caps white when no overlay color is present. */
+    {
+        bool caps_on = !suspending && indicators_is_connected() && host_keyboard_led_state().caps_lock
+            && !hs_indicator_active_for_index(HS_RGB_INDEX_CAPS);
+        if (caps_on && !(layer_target[HS_RGB_INDEX_CAPS].r | layer_target[HS_RGB_INDEX_CAPS].g |
+                         layer_target[HS_RGB_INDEX_CAPS].b)) {
+            layer_target[HS_RGB_INDEX_CAPS] = (RGB){255, 255, 255};
+        }
+    }
+
     {
         uint16_t step = (uint16_t)255 * elapsed_ms / INDICATOR_FADE_MS;
         if (step < 1) step = 1;
@@ -300,11 +318,25 @@ void rgb_matrix_hs_indicator(void) {
         for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
             RGB *c = &layer_current[i];
             if (c->r || c->g || c->b) {
-                uint8_t r = (uint16_t)c->r * lv / 255;
-                uint8_t g = (uint16_t)c->g * lv / 255;
-                uint8_t b = (uint16_t)c->b * lv / 255;
-                rgb_matrix_set_color(i, r, g, b);
+                /* Caps LED paints at full brightness (its target already
+                 * encodes the desired color); all others dim with the
+                 * layer fader for the overlay fade-in/out effect. */
+                if (i == HS_RGB_INDEX_CAPS) {
+                    rgb_matrix_set_color(i, c->r, c->g, c->b);
+                } else {
+                    rgb_matrix_set_color(i, (uint16_t)c->r * lv / 255,
+                                            (uint16_t)c->g * lv / 255,
+                                            (uint16_t)c->b * lv / 255);
+                }
             }
+        }
+    }
+    /* Caps LED may need painting even when the layer overlay isn't visible
+     * (e.g. caps lock on without any overlay). */
+    if (!layer_visible) {
+        RGB *c = &layer_current[HS_RGB_INDEX_CAPS];
+        if (c->r || c->g || c->b) {
+            rgb_matrix_set_color(HS_RGB_INDEX_CAPS, c->r, c->g, c->b);
         }
     }
 
@@ -314,20 +346,6 @@ void rgb_matrix_hs_indicator(void) {
     fader_update(&bat_charge_b, now);
     if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value) {
         rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, bat_charge_r.value, bat_charge_g.value, bat_charge_b.value);
-    }
-
-    {
-        /* Caps lock indicator: boost that LED's brightness toward max white.
-         * When off, the fader tracks board brightness so the LED blends with
-         * the effect engine.  When on, it fades to 255 (full white).
-         * We gate on connection state so stale USB LED data (before the host
-         * sends SET_REPORT) doesn't cause a false trigger. */
-        bool caps_on = !suspending && indicators_is_connected() && host_keyboard_led_state().caps_lock;
-        fader_set_target(&caps_lock_fader, caps_on ? 255 : 0, now);
-    }
-    fader_update(&caps_lock_fader, now);
-    if (caps_lock_fader.value > 0) {
-        rgb_matrix_set_color(HS_RGB_INDEX_CAPS, caps_lock_fader.value, caps_lock_fader.value, caps_lock_fader.value);
     }
 
     /* --- 6. Battery query display (dims the board, fades per-LED) ------- */
@@ -356,6 +374,7 @@ void rgb_matrix_hs_indicator(void) {
             rgb_matrix_enable_noeeprom();
         } else if (!leds_needed && rgb_matrix_is_enabled()) {
             rgb_matrix_disable_noeeprom();
+            last_time = 0;  /* reset so next frame gets a clean delta */
         }
     }
 }

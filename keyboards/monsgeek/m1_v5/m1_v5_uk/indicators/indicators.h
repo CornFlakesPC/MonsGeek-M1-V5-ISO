@@ -18,7 +18,9 @@ typedef struct {
 } hs_rgb_indicator_t;
 
 extern hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
-extern fader_t caps_lock_fader;
+
+/* Returns true if the caps/status LED is still visible (fading). */
+bool indicators_caps_led_active(void);
 
 /* Set a generic indicator (no completion callback). */
 void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
