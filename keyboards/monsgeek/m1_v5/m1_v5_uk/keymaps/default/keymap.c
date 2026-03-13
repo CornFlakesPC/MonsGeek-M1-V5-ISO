@@ -135,7 +135,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 if (unlock_pos >= UNLOCK_SEQ_LEN) {
                     kb_locked  = false;
                     unlock_pos = 0;
-                    /* Restore board brightness and wireless connection. */
+                    /* Restore brightness and wireless connection.
+                     * matrix_scan_kb auto-re-enables the engine. */
                     fader_set_board_user_val(kb_lock_saved_v);
                     wireless_devs_change(wireless_get_current_devs(),
                                          wireless_get_current_devs(), false);
@@ -189,7 +190,9 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 rgb_matrix_hs_indicator_set(4, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */
                 rgb_matrix_hs_indicator_set(5, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* RIGHT */
                 rgb_matrix_hs_indicator_set(65, (RGB){0xFF, 0x00, 0x00}, 200, 2); /* UP */
-                /* Save brightness and fade board LEDs to black. */
+                /* Save brightness and fade board LEDs to black.
+                 * The frame callback auto-disables the engine once all
+                 * faders reach zero. */
                 kb_lock_saved_v = fader_get_board_user_val();
                 fader_set_board_user_val(0);
             }

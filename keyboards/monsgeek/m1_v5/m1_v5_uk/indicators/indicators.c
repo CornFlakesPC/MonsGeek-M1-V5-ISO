@@ -28,6 +28,31 @@ static bool    layer_requested = false;
 
 extern bool charging_state;
 
+bool indicators_leds_needed(void) {
+    /* Check values (something IS visible) and targets (something WANTS
+     * to be visible).  Also check raw hardware state for conditions whose
+     * fader targets are only set inside the frame callback. */
+    if (fader_get_board_user_val() > 0 || fader_get_board_current_val() > 0)
+        return true;
+    if (charging_state)
+        return true;
+    if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value)
+        return true;
+    if (host_keyboard_led_state().caps_lock || caps_lock_fader.value > 0)
+        return true;
+    if (layer_requested || layer_fader.value > 0 || layer_fader.target > 0)
+        return true;
+    for (uint8_t i = 0; i < 10; i++) {
+        if (bat_query_faders[i].value > 0 || bat_query_faders[i].target > 0)
+            return true;
+    }
+    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
+        if (hs_rgb_indicators[i].active)
+            return true;
+    }
+    return false;
+}
+
 void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t)) {
     /* Cancel any existing indicator on the same index. */
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
@@ -189,12 +214,6 @@ void rgb_matrix_hs_indicator(void) {
     }
 
     /* --- 2. Layer overlay + board brightness ----------------------------- */
-    bool bat_query_visible = false;
-    for (uint8_t i = 0; i < 10; i++) {
-        fader_t *f = &bat_query_faders[i];
-        if (f->value > 0 || f->target != f->value) { bat_query_visible = true; break; }
-    }
-
     /* Suppress the layer overlay when blink indicators are active (NKRO
      * toggle, game mode, connection indicators, etc.).  The battery query
      * coexists with the layer overlay (they use different LEDs). */
@@ -328,19 +347,15 @@ void rgb_matrix_hs_indicator(void) {
 
     /* --- 7. LED power management ---------------------------------------- */
     if (!suspending) {
-        bool leds_needed = board_val > 0
-            || (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value)
-            || caps_lock_fader.value > 0
-            || bat_query_visible
-            || layer_visible;
-        if (!leds_needed) {
-            for (int i = 0; i < HS_RGB_INDICATOR_COUNT && !leds_needed; i++) {
-                if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].fader.value > 0)
-                    leds_needed = true;
-            }
-        }
+        bool leds_needed = indicators_leds_needed();
 
         gpio_write_pin(LED_POWER_EN_PIN, leds_needed);
         gpio_write_pin(HS_LED_BOOSTING_PIN, leds_needed && !charging_state);
+
+        if (leds_needed && !rgb_matrix_is_enabled()) {
+            rgb_matrix_enable_noeeprom();
+        } else if (!leds_needed && rgb_matrix_is_enabled()) {
+            rgb_matrix_disable_noeeprom();
+        }
     }
 }

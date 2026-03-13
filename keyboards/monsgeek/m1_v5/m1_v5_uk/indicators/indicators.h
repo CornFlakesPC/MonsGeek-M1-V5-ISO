@@ -49,5 +49,10 @@ void indicators_restart_layer(void);
  * checks the ChibiOS driver state. */
 bool indicators_is_connected(void);
 
+/* Returns true if any LED output is needed (current or requested).
+ * Used by the frame callback for power/engine management, and by
+ * matrix_scan_kb to re-enable the engine when it has been auto-disabled. */
+bool indicators_leds_needed(void);
+
 /* Master frame callback — call once per RGB matrix frame. */
 void rgb_matrix_hs_indicator(void);

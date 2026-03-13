@@ -488,6 +488,13 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 }
 
 void matrix_scan_kb(void) {
+    /* Re-enable the RGB engine if LEDs are needed.  The frame callback
+     * auto-disables it when all output reaches zero, but since the
+     * callback itself stops running while disabled, we poll here. */
+    if (!rgb_matrix_is_enabled() && indicators_leds_needed()) {
+        rgb_matrix_enable_noeeprom();
+    }
+
     /* Guard: matrix_scan_kb() can be called before keyboard_post_init_kb() (e.g. by
      * bootmagic, required by VIA). The wireless/smsg subsystem isn't initialised at
      * that point, so skip all wireless work until post-init has run.

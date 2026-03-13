@@ -253,5 +253,13 @@ void wireless_task(void) {
 }
 
 void housekeeping_task_kb(void) {
+    /* Transport lock: skip wireless task entirely to save power.
+     * Only lpwr_task needs to run so the sleep state machine works. */
+    extern bool kb_locked;
+    if (kb_locked) {
+        lpwr_task();
+        return;
+    }
+
     wireless_task();
 }
