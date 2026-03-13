@@ -50,6 +50,7 @@ enum custom_keycodes {
     FN_STAT,                  // Fn + RCtrl: keyboard status overlay
     FN_HELP,                  // Fn + RAlt: shortcut help overlay
     MS_RAMP,                  // Ramped mouse speed (slow → medium → fast)
+    KB_LOCK,                  // Transport lock (unlock with Konami Code)
 };
 
 #define _______ KC_TRNS
@@ -65,7 +66,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KC_LCTL,  KC_LGUI,  KC_LALT,                      KC_SPC,                                 KC_RALT,  FN_LAYER, KC_RCTL,  KC_LEFT,  KC_DOWN,  KC_RGHT),
 
     [MAC_FN] = LAYOUT( /* Mac Function */
-        _______,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
+        KB_LOCK,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
@@ -73,7 +74,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         SYS_TOG,  _______,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
     [WIN_FN] = LAYOUT( /* Windows Function */
-        _______,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
+        KB_LOCK,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
         _______,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
@@ -96,6 +97,17 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 static bool fn_stat_held = false;  // Fn + RCtrl: status overlay
 static bool fn_help_held = false;  // Fn + RAlt: help overlay
 
+/* Transport lock — blocks all output until the Konami Code is entered.
+ * Sequence: ↑ ↑ ↓ ↓ ← → ← →  */
+static bool    kb_locked       = false;
+static uint8_t unlock_pos      = 0;
+static uint8_t kb_lock_saved_v = 0;
+static const uint16_t unlock_seq[] = {
+    KC_UP, KC_UP, KC_DOWN, KC_DOWN,
+    KC_LEFT, KC_RIGHT, KC_LEFT, KC_RIGHT,
+};
+#define UNLOCK_SEQ_LEN (sizeof(unlock_seq) / sizeof(unlock_seq[0]))
+
 /* Ramped mouse speed: steps through ACL1 → ACL2 while held.
  * Resets to ACL1 whenever all movement keys are released. */
 #define MS_RAMP_STEP_MS 300
@@ -116,6 +128,29 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
 
 // Simple user functions that can be overridden for keymap-specific behavior
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    /* Transport lock — block everything, track unlock sequence. */
+    if (kb_locked) {
+        if (record->event.pressed) {
+            if (keycode == unlock_seq[unlock_pos]) {
+                unlock_pos++;
+                if (unlock_pos >= UNLOCK_SEQ_LEN) {
+                    kb_locked  = false;
+                    unlock_pos = 0;
+                    /* Restore board brightness from before lock. */
+                    fader_set_board_user_val(kb_lock_saved_v);
+                    /* Unlock feedback: brief green flash on arrow cluster. */
+                    rgb_matrix_hs_indicator_set(3, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* LEFT */
+                    rgb_matrix_hs_indicator_set(4, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* DOWN */
+                    rgb_matrix_hs_indicator_set(5, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* RIGHT */
+                    rgb_matrix_hs_indicator_set(65, (RGB){0x00, 0xFF, 0x00}, 200, 2); /* UP */
+                }
+            } else {
+                unlock_pos = (keycode == unlock_seq[0]) ? 1 : 0;
+            }
+        }
+        return false;
+    }
+
     /* Danger layer: block all keys except the dangerous actions and the
      * modifier keys needed to exit the layer. */
     if (layer_state_is(XTRA)) {
@@ -132,6 +167,31 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     }
 
     switch (keycode) {
+        case KB_LOCK:
+            if (record->event.pressed) {
+                kb_locked  = true;
+                unlock_pos = 0;
+                /* Force all layers off and clear held state so the Fn
+                 * layer doesn't stay active (its release will be blocked). */
+                layer_off(MAC_FN);
+                layer_off(WIN_FN);
+                layer_off(XTRA);
+                fn_stat_held = false;
+                fn_help_held = false;
+                rk_bat_req_flag = false;
+                indicators_hide_layer();
+                clear_keyboard();
+                /* Lock feedback: brief red flash on arrow cluster, then LEDs off. */
+                rgb_matrix_hs_indicator_set(3, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* LEFT */
+                rgb_matrix_hs_indicator_set(4, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */
+                rgb_matrix_hs_indicator_set(5, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* RIGHT */
+                rgb_matrix_hs_indicator_set(65, (RGB){0xFF, 0x00, 0x00}, 200, 2); /* UP */
+                /* Save brightness and fade board LEDs to black. */
+                kb_lock_saved_v = fader_get_board_user_val();
+                fader_set_board_user_val(0);
+            }
+            return false;
+
         case MS_UP:
         case MS_DOWN:
         case MS_LEFT:
@@ -467,7 +527,8 @@ static void fn_overlay_status(void) {
 
 /* Help overlay (Fn + RAlt): shows all available Fn shortcuts. */
 static void fn_overlay_help(void) {
-    /* Row 0: Mac-specific or Windows-specific top row */
+    /* Row 0: lock + Mac/Win-specific top row */
+    fn_set(23, FN_CLR_INTERNAL);  /* KB_LOCK (Esc) */
     if (user_config.is_mac_mode) {
         fn_set(22, FN_CLR_HOST);      /* brightness down */
         fn_set(21, FN_CLR_HOST);      /* brightness up */
