@@ -111,7 +111,7 @@ static const uint16_t unlock_seq[] = {
  * Resets to ACL1 whenever all movement keys are released. */
 #define MS_RAMP_STEP_MS 300
 static bool     ms_ramp_active  = false;
-static uint16_t ms_ramp_timer   = 0;
+static uint32_t ms_ramp_timer   = 0;
 static uint8_t  ms_ramp_level   = 0;
 static uint8_t  ms_move_held    = 0;  /* bitmask of active movement keys */
 
@@ -214,7 +214,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                         mousekey_send();
                         ms_ramp_level = 0;
                     }
-                    ms_ramp_timer = timer_read();
+                    ms_ramp_timer = timer_read32();
                 }
                 ms_move_held |= bit;
             } else {
@@ -430,7 +430,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
 void matrix_scan_user(void) {
     if (ms_ramp_active && ms_ramp_level == 0 &&
-        timer_elapsed(ms_ramp_timer) > MS_RAMP_STEP_MS) {
+        timer_elapsed32(ms_ramp_timer) > MS_RAMP_STEP_MS) {
         mousekey_off(MS_ACL1);
         mousekey_on(MS_ACL2);
         mousekey_send();

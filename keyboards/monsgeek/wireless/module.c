@@ -120,7 +120,9 @@ static void md_receive_msg_task(void) {
     static uint32_t data_count = 0x00;
     static uint8_t data_remain = 0x00;
 
-    while (uart_available()) {
+    /* Process at most one full payload per call to prevent the main
+     * loop from stalling if the module sends continuous data. */
+    for (uint16_t budget = MD_SEND_PKT_PAYLOAD_MAX + 4; budget && uart_available(); budget--) {
         uint8_t data = uart_read();
 
         switch (data_count) {
@@ -158,13 +160,19 @@ static void md_receive_msg_task(void) {
                 }
 
                 // Raw data
-                if ((md_rev_payload[0] == MD_REV_CMD_RAW) && (md_rev_payload[1] == MD_REV_CMD_RAW_OUT)) {
+                if ((md_rev_payload[0] == MD_REV_CMD_RAW) && (md_rev_payload[1] == MD_REV_CMD_RAW_OUT) &&
+                    (data_count < sizeof(md_rev_payload))) {
                     md_rev_payload[data_count++] = data;
-                    data_remain                  = data + 1;
+                    data_remain                  = (data + 1 <= sizeof(md_rev_payload) - data_count)
+                                                 ? data + 1 : sizeof(md_rev_payload) - data_count;
                     continue;
                 }
             }
             default: {
+                if (data_count >= sizeof(md_rev_payload)) {
+                    data_count = 0;
+                    break;
+                }
                 md_rev_payload[data_count++] = data;
                 data_remain--;
 

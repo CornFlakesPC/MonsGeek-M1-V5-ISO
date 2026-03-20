@@ -225,10 +225,13 @@ bool lpwr_is_allow_presleep_hook(void) {
         }
     }
 
-    /* Wait for all faders to reach zero before allowing sleep. */
+    /* Wait for all faders to reach zero before allowing sleep.
+     * Note: caps LED uses layer_current[] which is only updated by the
+     * frame callback.  If the RGB engine is already off, treat it as
+     * complete — the interpolation can't advance further anyway. */
     if (fader_get_board_current_val() > 0) return false;
     if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value) return false;
-    if (indicators_caps_led_active()) return false;
+    if (rgb_matrix_is_enabled() && indicators_caps_led_active()) return false;
     for (uint8_t i = 0; i < 10; i++) {
         if (bat_query_faders[i].value > 0) return false;
     }

@@ -152,7 +152,7 @@ bool indicators_is_connected(void) {
 void rgb_matrix_hs_indicator(void) {
     static uint32_t last_time = 0;
     uint32_t now = timer_read32();
-    uint16_t elapsed_ms = last_time ? (uint16_t)(now - last_time) : 1;
+    uint32_t elapsed_ms = last_time ? (now - last_time) : 1;
     last_time = now;
 
     bool     suspending    = fader_is_suspending();
@@ -249,7 +249,7 @@ void rgb_matrix_hs_indicator(void) {
     }
 
     {
-        uint16_t step = (uint16_t)255 * elapsed_ms / INDICATOR_FADE_MS;
+        uint32_t step = (uint32_t)255 * elapsed_ms / INDICATOR_FADE_MS;
         if (step < 1) step = 1;
         if (step > 255) step = 255;
         for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
