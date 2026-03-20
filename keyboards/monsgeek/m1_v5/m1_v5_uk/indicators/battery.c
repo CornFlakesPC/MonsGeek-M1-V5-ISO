@@ -4,11 +4,9 @@
 #include "battery.h"
 #include "indicators.h"
 
-fader_t bat_charge_r = {0};
-fader_t bat_charge_g = {0};
-fader_t bat_charge_b = {0};
-fader_t bat_query_faders[10] = {0};
-RGB     bat_query_color      = {0};
+led_fader_t bat_charge_fader;
+fader_t     bat_query_faders[10] = {0};
+RGB         bat_query_color      = {0};
 
 #include "wireless.h"
 #include "module.h"
@@ -33,25 +31,19 @@ void bat_indicators(void) {
         latched_full = true;
     }
 
-    /* Charging LED color target — faded per-channel by the frame callback.
+    /* Charging LED color target — faded by the per-LED fader (level 0).
      * Yellow while charging, green when full.  The green "full" indicator
      * is hidden when the board is used purely as a wired USB keyboard
      * (DIP middle position or USB profile selected and connected). */
     extern bool dip_usb_only;
     bool usb_connected = (wireless_get_current_devs() == DEVS_USB) && indicators_is_connected();
+    RGB charge_color = {0, 0, 0};
     if (charging_state && !latched_full) {
-        fader_set_target(&bat_charge_r, 0xFF, now);
-        fader_set_target(&bat_charge_g, 0xFF, now);
-        fader_set_target(&bat_charge_b, 0x00, now);
+        charge_color = (RGB){0xFF, 0xFF, 0x00};
     } else if (charging_state && latched_full && !dip_usb_only && !usb_connected) {
-        fader_set_target(&bat_charge_r, 0x00, now);
-        fader_set_target(&bat_charge_g, 0xFF, now);
-        fader_set_target(&bat_charge_b, 0x00, now);
-    } else {
-        fader_set_target(&bat_charge_r, 0x00, now);
-        fader_set_target(&bat_charge_g, 0x00, now);
-        fader_set_target(&bat_charge_b, 0x00, now);
+        charge_color = (RGB){0x00, 0xFF, 0x00};
     }
+    led_fader_set(&bat_charge_fader, 0, charge_color, now);
 
     if (!charging_state && *md_getp_bat() <= BATTERY_CAPACITY_LOW) {
         if (!hs_indicator_active_for_index(HS_MATRIX_BLINK_INDEX_BAT))

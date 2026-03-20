@@ -10,7 +10,7 @@
 #include "usb_main.h"
 
 hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
-
+led_fader_t caps_fader;
 
 /* Layer overlay — per-LED color targets with per-LED interpolation.
  * layer_target[]: set by the overlay function each frame (zeroed first).
@@ -34,11 +34,9 @@ bool indicators_leds_needed(void) {
         return true;
     if (charging_state)
         return true;
-    if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value)
+    if (!led_fader_is_dark(&bat_charge_fader))
         return true;
-    if (host_keyboard_led_state().caps_lock || indicators_caps_led_active()
-        || layer_target[HS_RGB_INDEX_CAPS].r | layer_target[HS_RGB_INDEX_CAPS].g
-        | layer_target[HS_RGB_INDEX_CAPS].b)
+    if (host_keyboard_led_state().caps_lock || !led_fader_is_dark(&caps_fader))
         return true;
     if (layer_requested || layer_fader.value > 0 || layer_fader.target > 0)
         return true;
@@ -53,11 +51,6 @@ bool indicators_leds_needed(void) {
     return false;
 }
 
-bool indicators_caps_led_active(void) {
-    RGB *c = &layer_current[HS_RGB_INDEX_CAPS];
-    return c->r | c->g | c->b;
-}
-
 void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t)) {
     /* Cancel any existing indicator on the same index. */
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
@@ -67,13 +60,18 @@ void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_
         }
     }
 
-    /* Check if the layer overlay is currently showing this specific LED.
-     * If so, start with a dark phase (even times) so the overlay color
-     * fades out smoothly before the blink starts.  Otherwise start
+    /* Check if the layer overlay or caps fader is currently showing this
+     * specific LED.  If so, start with a dark phase (even times) so the
+     * color fades out smoothly before the blink starts.  Otherwise start
      * bright (odd times) for immediate response. */
-    bool led_is_lit = (index < RGB_MATRIX_LED_COUNT &&
-                       (layer_current[index].r || layer_current[index].g || layer_current[index].b ||
-                        layer_target[index].r  || layer_target[index].g  || layer_target[index].b));
+    bool led_is_lit;
+    if (index == HS_RGB_INDEX_CAPS) {
+        led_is_lit = !led_fader_is_dark(&caps_fader);
+    } else {
+        led_is_lit = (index < RGB_MATRIX_LED_COUNT &&
+                      (layer_current[index].r || layer_current[index].g || layer_current[index].b ||
+                       layer_target[index].r  || layer_target[index].g  || layer_target[index].b));
+    }
 
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) {
@@ -118,12 +116,18 @@ bool indicators_any_blink_active(void) {
 }
 
 void indicators_set_layer_key(uint8_t led, RGB color) {
+    if (led == HS_RGB_INDEX_CAPS) {
+        /* Caps lock LED uses per-LED fader level 1 (layer overlay). */
+        led_fader_set(&caps_fader, 1, color, timer_read32());
+        return;
+    }
     if (led < RGB_MATRIX_LED_COUNT)
         layer_target[led] = color;
 }
 
 void indicators_clear_layer(void) {
     memset(layer_target, 0, sizeof(layer_target));
+    led_fader_set(&caps_fader, 1, (RGB){0, 0, 0}, timer_read32());
 }
 
 void indicators_show_layer(void) {
@@ -132,13 +136,6 @@ void indicators_show_layer(void) {
 
 void indicators_hide_layer(void) {
     layer_requested = false;
-}
-
-void indicators_restart_layer(void) {
-    /* Reset per-LED interpolation state so all colors fade in fresh. */
-    memset(layer_current, 0, sizeof(layer_current));
-    memset(layer_target, 0, sizeof(layer_target));
-    fader_snap(&layer_fader, 0);
 }
 
 bool indicators_is_connected(void) {
@@ -162,10 +159,7 @@ void rgb_matrix_hs_indicator(void) {
     /* When suspending (USB or wireless presleep), drive all targets to zero
      * so every fader fades out smoothly before power is cut. */
     if (suspending) {
-        layer_target[HS_RGB_INDEX_CAPS] = (RGB){0, 0, 0};
-        fader_set_target(&bat_charge_r, 0, now);
-        fader_set_target(&bat_charge_g, 0, now);
-        fader_set_target(&bat_charge_b, 0, now);
+        led_fader_set(&bat_charge_fader, 0, (RGB){0, 0, 0}, now);
         for (uint8_t i = 0; i < 10; i++)
             fader_set_target(&bat_query_faders[i], 0, now);
         for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
@@ -231,21 +225,22 @@ void rgb_matrix_hs_indicator(void) {
      * in — force all targets to zero so everything fades out together. */
     if (layer_fader.target == 0) {
         memset(layer_target, 0, sizeof(layer_target));
+        led_fader_set(&caps_fader, 1, (RGB){0, 0, 0}, now);
     }
 
-    /* Per-LED color interpolation: each channel steps toward its target.
-     * This handles add, remove, and recolor of individual LEDs smoothly. */
-    /* Inject caps lock color into the layer target for LED 52.
-     * Priority: blink indicator > layer overlay > caps lock > off.
-     * The keymap has already set layer_target[52] if the overlay wants it;
-     * we only inject caps white when no overlay color is present. */
+    /* Caps lock LED — uses per-LED fader with priority levels.
+     * Level 0 (status): caps lock white.  Level 1 (layer): overlay color.
+     * When a blink indicator targets this LED (SYS_TOG, etc.), raise
+     * min_level so lower priorities fade out and the indicator is visible.
+     * When the indicator finishes, min_level drops and they fade back. */
     {
-        bool caps_on = !suspending && indicators_is_connected() && host_keyboard_led_state().caps_lock
-            && !hs_indicator_active_for_index(HS_RGB_INDEX_CAPS);
-        if (caps_on && !(layer_target[HS_RGB_INDEX_CAPS].r | layer_target[HS_RGB_INDEX_CAPS].g |
-                         layer_target[HS_RGB_INDEX_CAPS].b)) {
-            layer_target[HS_RGB_INDEX_CAPS] = (RGB){255, 255, 255};
-        }
+        bool caps_on = !suspending && indicators_is_connected()
+                       && host_keyboard_led_state().caps_lock;
+        led_fader_set(&caps_fader, 0, caps_on ? (RGB){255, 255, 255} : (RGB){0, 0, 0}, now);
+
+        /* Suppress caps/layer when a blink indicator is active on this LED. */
+        bool blink_on_caps = hs_indicator_active_for_index(HS_RGB_INDEX_CAPS);
+        led_fader_set_min_level(&caps_fader, blink_on_caps ? LED_FADER_NUM_LEVELS : 0, now);
     }
 
     {
@@ -281,13 +276,12 @@ void rgb_matrix_hs_indicator(void) {
         board_target = need_dim ? INDICATOR_BOARD_DIM : board_user;
     }
 
-    /* --- 3. Apply board brightness ------------------------------------- */
-    /* Board fader lives in fader.c — access via pointer. */
+    /* --- 3. Board brightness fader -------------------------------------- */
     fader_set_target(fader_get_board(), board_target, now);
     fader_update(fader_get_board(), now);
     uint8_t board_val = fader_get_board()->value;
 
-    /* --- 3. Apply brightness to the effect engine ----------------------- */
+    /* --- 3b. Apply brightness to the effect engine ---------------------- */
     {
         HSV hsv = rgb_matrix_get_hsv();
         if (hsv.v != board_val) {
@@ -295,7 +289,54 @@ void rgb_matrix_hs_indicator(void) {
         }
     }
 
-    /* --- 4. Paint indicator LEDs at full brightness --------------------- */
+    /* --- 4. Layer overlay LEDs (per-LED interpolated colors) ------------ */
+    if (layer_visible) {
+        uint8_t lv = layer_fader.value;
+        for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
+            if (i == HS_RGB_INDEX_CAPS) continue;  /* handled by caps_fader */
+            RGB *c = &layer_current[i];
+            if (c->r || c->g || c->b) {
+                rgb_matrix_set_color(i, (uint16_t)c->r * lv / 255,
+                                        (uint16_t)c->g * lv / 255,
+                                        (uint16_t)c->b * lv / 255);
+            }
+        }
+    }
+
+    /* --- 5. Caps lock LED (per-LED fader, independent of layer_fader) --- */
+    led_fader_update(&caps_fader, now);
+    if (caps_fader.current.r | caps_fader.current.g | caps_fader.current.b) {
+        rgb_matrix_set_color(caps_fader.led,
+                             caps_fader.current.r,
+                             caps_fader.current.g,
+                             caps_fader.current.b);
+    }
+
+    /* --- 6. Battery charge LED (per-LED fader, status level) ------------ */
+    led_fader_update(&bat_charge_fader, now);
+    if (bat_charge_fader.current.r | bat_charge_fader.current.g | bat_charge_fader.current.b) {
+        rgb_matrix_set_color(bat_charge_fader.led,
+                             bat_charge_fader.current.r,
+                             bat_charge_fader.current.g,
+                             bat_charge_fader.current.b);
+    }
+
+    /* --- 6b. Battery query display (dims the board, fades per-LED) ------ */
+    {
+        uint8_t mi_index[10] = RGB_MATRIX_BAT_INDEX_MAP;
+        for (uint8_t i = 0; i < 10; i++) {
+            fader_update(&bat_query_faders[i], now);
+            uint8_t v = bat_query_faders[i].value;
+            if (v > 0) {
+                uint8_t r = (uint16_t)bat_query_color.r * v / 255;
+                uint8_t g = (uint16_t)bat_query_color.g * v / 255;
+                uint8_t b = (uint16_t)bat_query_color.b * v / 255;
+                rgb_matrix_set_color(mi_index[i], r, g, b);
+            }
+        }
+    }
+
+    /* --- 7. Blink indicator LEDs (painted last to override everything) --- */
     for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
         if (!hs_rgb_indicators[i].active) continue;
         uint8_t v = hs_rgb_indicators[i].fader.value;
@@ -312,58 +353,7 @@ void rgb_matrix_hs_indicator(void) {
         }
     }
 
-    /* --- 5. Layer overlay LEDs (per-LED interpolated colors) ------------ */
-    if (layer_visible) {
-        uint8_t lv = layer_fader.value;
-        for (int i = 0; i < RGB_MATRIX_LED_COUNT; i++) {
-            RGB *c = &layer_current[i];
-            if (c->r || c->g || c->b) {
-                /* Caps LED paints at full brightness (its target already
-                 * encodes the desired color); all others dim with the
-                 * layer fader for the overlay fade-in/out effect. */
-                if (i == HS_RGB_INDEX_CAPS) {
-                    rgb_matrix_set_color(i, c->r, c->g, c->b);
-                } else {
-                    rgb_matrix_set_color(i, (uint16_t)c->r * lv / 255,
-                                            (uint16_t)c->g * lv / 255,
-                                            (uint16_t)c->b * lv / 255);
-                }
-            }
-        }
-    }
-    /* Caps LED may need painting even when the layer overlay isn't visible
-     * (e.g. caps lock on without any overlay). */
-    if (!layer_visible) {
-        RGB *c = &layer_current[HS_RGB_INDEX_CAPS];
-        if (c->r || c->g || c->b) {
-            rgb_matrix_set_color(HS_RGB_INDEX_CAPS, c->r, c->g, c->b);
-        }
-    }
-
-    /* --- 6. Status LEDs (own faders, don't dim the board) --------------- */
-    fader_update(&bat_charge_r, now);
-    fader_update(&bat_charge_g, now);
-    fader_update(&bat_charge_b, now);
-    if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value) {
-        rgb_matrix_set_color(HS_MATRIX_BLINK_INDEX_BAT, bat_charge_r.value, bat_charge_g.value, bat_charge_b.value);
-    }
-
-    /* --- 6. Battery query display (dims the board, fades per-LED) ------- */
-    {
-        uint8_t mi_index[10] = RGB_MATRIX_BAT_INDEX_MAP;
-        for (uint8_t i = 0; i < 10; i++) {
-            fader_update(&bat_query_faders[i], now);
-            uint8_t v = bat_query_faders[i].value;
-            if (v > 0) {
-                uint8_t r = (uint16_t)bat_query_color.r * v / 255;
-                uint8_t g = (uint16_t)bat_query_color.g * v / 255;
-                uint8_t b = (uint16_t)bat_query_color.b * v / 255;
-                rgb_matrix_set_color(mi_index[i], r, g, b);
-            }
-        }
-    }
-
-    /* --- 7. LED power management ---------------------------------------- */
+    /* --- 8. LED power management ---------------------------------------- */
     if (!suspending) {
         bool leds_needed = indicators_leds_needed();
 

@@ -19,8 +19,8 @@ typedef struct {
 
 extern hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
 
-/* Returns true if the caps/status LED is still visible (fading). */
-bool indicators_caps_led_active(void);
+/* Caps lock per-LED fader: level 0=caps white, level 1=layer overlay. */
+extern led_fader_t caps_fader;
 
 /* Set a generic indicator (no completion callback). */
 void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
@@ -44,7 +44,6 @@ void indicators_set_layer_key(uint8_t led, RGB color);
 void indicators_clear_layer(void);
 void indicators_show_layer(void);
 void indicators_hide_layer(void);
-void indicators_restart_layer(void);
 
 /* Returns true when the device has an active connection to a host.
  * For wireless (BT/2.4G) this checks the module state; for USB it

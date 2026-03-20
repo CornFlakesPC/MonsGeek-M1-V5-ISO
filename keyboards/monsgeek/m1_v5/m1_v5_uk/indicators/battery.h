@@ -6,10 +6,8 @@
 #include "quantum.h"
 #include "fader.h"
 
-/* Charging LED fader state (yellow→green→off), one fader per channel. */
-extern fader_t bat_charge_r;
-extern fader_t bat_charge_g;
-extern fader_t bat_charge_b;
+/* Charging LED — per-LED fader at level 0 (status). */
+extern led_fader_t bat_charge_fader;
 
 /* Battery query display (Fn+Space). */
 extern fader_t bat_query_faders[10];

@@ -79,6 +79,10 @@ void keyboard_post_init_kb(void) {
 
     eeconfig_confinfo_init();
 
+    /* Initialize per-LED faders. */
+    led_fader_init(&bat_charge_fader, HS_MATRIX_BLINK_INDEX_BAT);
+    led_fader_init(&caps_fader, HS_RGB_INDEX_CAPS);
+
     /* Capture the user's desired brightness. The fader starts at 0
      * and will smoothly bring it up (or keep it dark if rgb_off). */
     fader_set_board_user_val(confinfo.rgb_off ? 0 : rgb_matrix_get_hsv().v);
@@ -225,13 +229,10 @@ bool lpwr_is_allow_presleep_hook(void) {
         }
     }
 
-    /* Wait for all faders to reach zero before allowing sleep.
-     * Note: caps LED uses layer_current[] which is only updated by the
-     * frame callback.  If the RGB engine is already off, treat it as
-     * complete — the interpolation can't advance further anyway. */
+    /* Wait for all faders to reach zero before allowing sleep. */
     if (fader_get_board_current_val() > 0) return false;
-    if (bat_charge_r.value | bat_charge_g.value | bat_charge_b.value) return false;
-    if (rgb_matrix_is_enabled() && indicators_caps_led_active()) return false;
+    if (!led_fader_is_dark(&bat_charge_fader)) return false;
+    if (!led_fader_is_dark(&caps_fader)) return false;
     for (uint8_t i = 0; i < 10; i++) {
         if (bat_query_faders[i].value > 0) return false;
     }
