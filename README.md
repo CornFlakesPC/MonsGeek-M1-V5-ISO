@@ -54,13 +54,13 @@ Compared to the original vendor code, this fork includes the following changes:
 - Replaced `md_getp_state()` hacking for USB mode with proper `charging_state + USB_DRIVER.state` tracking
 - Activity tracking watches `wireless_is_connected()` transitions instead of raw module state
 - Properly detects USB cable removal, wireless disconnect, and connection establishment
-- Separate disconnect timeout (30s, not reset by keypresses) and idle timeout (30s, reset on input)
+- Separate disconnect timeout (30 s, not reset by keypresses) and idle timeout (30 s, reset on input)
 - Board won't sleep while pairing is pending (long-press held), blink indicators are running, or USB host is active
 - `wireless_devs_change` skips redundant module command and board callback when nothing changed
 
 ### Transport
 
-- `USB_POWER_DOWN_DELAY` increased from 3s to 10s
+- `USB_POWER_DOWN_DELAY` increased from 3 s to 10 s
 - USB suspend now triggers `sleep_request()` instead of blocking `suspend_power_down()` loop
 - `set_transport` adds no-op guard when transport already matches
 - Transport switch order reversed: disable old transport first, then enable new
@@ -77,7 +77,7 @@ Compared to the original vendor code, this fork includes the following changes:
 - Board brightness fader: private scalar fader in `board.c`, dims when indicators/overlays are active or board is disconnected
 - Blink indicators snap to full color on creation, pulse between full and `{1,1,1}` (prevents priority fall-through to caps white)
 - Charger status LED (yellow charging, green full) separated from battery query bar (Fn+Ctrl, 10-segment)
-- Low-battery warning blink on charge LED; deep discharge protection (60s at 0% triggers deep sleep)
+- Low-battery warning blink on charge LED; deep discharge protection (60 s at 0% triggers deep sleep)
 - Charge full indicator hidden when in USB-only mode (DIP or connected)
 - Fn overlay system: single `overlay` integer from Fn+Ctrl/Alt held state; three overlays (status, help, danger)
 - `indicator_frame()` is the single master frame callback; replaced scattered `rgb_matrix_hs_indicator` functions
@@ -92,8 +92,8 @@ Compared to the original vendor code, this fork includes the following changes:
 - BT/USB/2G4 keys moved from number row to home row (H=USB, J-'=BT1-5, \\=2G4)
 - Added BT4 and BT5 keys (vendor supported only 3 BT profiles)
 - Added mouse keys on Fn layers: WASD=movement, QER=scroll/btn3, Space=btn1, F=btn2
-- Added `MS_RAMP` ramped mouse acceleration: holds ACL1, ramps to ACL2 after 300ms
-- Added `KC_SIRI` (Cmd+Space with 20ms hold)
+- Added `MS_RAMP` ramped mouse acceleration: holds ACL1, ramps to ACL2 after 300 ms
+- Added `KC_SIRI` (Cmd+Space with 20 ms hold)
 - Added `KC_GAME` gaming mode toggle (WASD to arrows, EEPROM persistent)
 - Added `NK_TOGG` NKRO toggle on Fn+N
 - Added `GU_TOGG` Win key lock (blocked in Mac mode) with visual indicator
@@ -124,12 +124,12 @@ Compared to the original vendor code, this fork includes the following changes:
 ### Config and Build System
 
 - MCU linker script overridden to `WB32FQ95xC` (256KB flash, 36KB RAM; vendor used default xB 128KB/28KB)
-- Debounce changed from `sym_defer_g` at 5ms to `sym_eager_pk` at 10ms (Akko Creamy Purple Pros are a little inconsistent)
+- Debounce changed from `sym_defer_g` at 5 ms to `sym_eager_pk` at 5 ms
 - `INDICATOR_COUNT` set to 16 (vendor had 99); `FADER_POOL_SIZE` set to 64
 - All `HS_*` config defines renamed: `HS_BAT_CABLE_PIN`→`BAT_CABLE_PIN`, `HS_LED_BOOSTING_PIN`→`LED_BOOST_PIN`, etc.
 - Added `LED_INDEX_BT4` and `LED_INDEX_BT5` (5 BT profiles)
 - BT indicator colors changed from blue to cyan
-- Added `INDICATOR_FADE_MS` (200ms), `INDICATOR_BOARD_DIM` (50/255)
+- Added `INDICATOR_FADE_MS` (200 ms), `INDICATOR_BOARD_DIM` (50/255)
 - Added connection blink configuration: `USB_BLINK_COUNT`/`INTERVAL`, `WLS_BLINK_COUNT`/`INTERVAL`, `WLS_PAIR_BLINK_COUNT`/`INTERVAL`
 - Added mouse keys speed/interval configuration
 - Added battery query display color/threshold defines
@@ -140,7 +140,7 @@ Compared to the original vendor code, this fork includes the following changes:
 - `max_brightness` increased from 104 to 200
 - RGB matrix LED coordinate map rewritten (corrected y-offsets)
 - Default NKRO enabled via `keyboard.json` host config
-- Added `USB_SUSPEND_WAKEUP_DELAY` (200ms) and `USB_POWER_DOWN_DELAY` (5000ms)
+- Added `USB_SUSPEND_WAKEUP_DELAY` (200 ms) and `USB_POWER_DOWN_DELAY` (5000 ms)
 
 ## Building
 
