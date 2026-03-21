@@ -6,8 +6,6 @@
 #include "board.h"
 
 #include "wireless.h"
-#include "module.h"
-#include "usb_main.h"
 
 indicator_t indicators[INDICATOR_COUNT];
 fader_t *caps_fader;
@@ -111,11 +109,6 @@ void indicators_hide_layer(void) {
     layer_requested = false;
 }
 
-bool indicators_is_connected(void) {
-    return (*md_getp_state() == MD_STATE_CONNECTED) ||
-           (wireless_get_current_devs() == DEVS_USB && USB_DRIVER.state == USB_ACTIVE);
-}
-
 /* Frame callback — the ONLY place that manipulates LED brightness/colors
  * for indicators and board dimming.  All other code just sets target values
  * (confinfo.rgb_off, indicators[], board_user_val, etc.). */
@@ -138,7 +131,8 @@ void indicator_frame(void) {
         }
     }
 
-    bool any_indicator_active = false;
+    bool any_indicator_showing = false;  /* times > 0: suppresses overlay */
+    bool any_indicator_visible = false;  /* still active: keeps board dimmed */
 
     /* --- 1. Advance coarse blink timers --------------------------------- */
     for (int i = 0; i < INDICATOR_COUNT; i++) {
@@ -146,15 +140,14 @@ void indicator_frame(void) {
 
         /* Cancel remaining blink cycles immediately on connection. */
         if (indicators[i].blink_cb != NULL && indicators[i].times > 0) {
-            if (indicators_is_connected()) {
+            if (wireless_is_connected()) {
                 indicators[i].times = 0;
             }
         }
 
-        /* Only suppress the overlay for indicators that are actively
-         * showing — not ones that are just fading out (times == 0). */
+        any_indicator_visible = true;
         if (indicators[i].times > 0)
-            any_indicator_active = true;
+            any_indicator_showing = true;
 
         fader_t *f = indicators[i].fader;
 
@@ -169,10 +162,9 @@ void indicator_frame(void) {
         }
 
         if (indicators[i].times <= 0) {
-            /* Set indicator level to black and wait for the fade to
-             * complete before deactivating.  fader_is_done() returns
-             * true once the fader has settled on whatever lower-priority
-             * target is underneath (caps white, charge color, or black). */
+            /* Fade to black, then deactivate once the fade completes.
+             * The board stays dimmed via any_indicator_visible until
+             * the indicator is fully deactivated. */
             if (f) fader_set(f, FADER_LEVEL_INDICATOR, (RGB){0, 0, 0});
             if (!f || fader_is_done(f)) {
                 indicators[i].active = false;
@@ -193,25 +185,29 @@ void indicator_frame(void) {
 
     /* --- 2. Layer overlay ------------------------------------------------ */
     /* When suppressed, clear all overlay targets so they fade out. */
-    if (!layer_requested || any_indicator_active || suspending) {
+    if (!layer_requested || any_indicator_showing || suspending) {
         for (uint8_t i = 0; i < fader_count(); i++)
             fader_set(fader_at(i), FADER_LEVEL_OVERLAY, (RGB){0, 0, 0});
     }
 
     /* Caps lock LED — FADER_LEVEL_STATUS tracks caps lock state. */
     {
-        bool caps_on = !suspending && indicators_is_connected()
+        bool caps_on = !suspending && wireless_is_connected()
                        && host_keyboard_led_state().caps_lock;
         fader_set(caps_fader, FADER_LEVEL_STATUS, caps_on ? (RGB){255, 255, 255} : (RGB){0, 0, 0});
     }
 
-    /* Board dims when any indicator or layer overlay is active. */
-    bool layer_visible = layer_requested && !any_indicator_active && !suspending;
+    /* Board dims when not connected, any indicator is active, or a
+     * layer overlay is visible.  The dim-while-disconnected serves as
+     * a subtle "alive but not connected" indication and prevents the
+     * jarring full-brightness flash between connection/pairing blinks. */
+    bool layer_visible = layer_requested && !any_indicator_showing && !suspending;
     uint8_t board_target;
     if (suspending) {
         board_target = 0;
     } else {
-        bool need_dim = (any_indicator_active || layer_visible) && board_user > INDICATOR_BOARD_DIM;
+        bool need_dim = (any_indicator_visible || layer_visible || !wireless_is_connected())
+                        && board_user > INDICATOR_BOARD_DIM;
         board_target = need_dim ? INDICATOR_BOARD_DIM : board_user;
     }
 

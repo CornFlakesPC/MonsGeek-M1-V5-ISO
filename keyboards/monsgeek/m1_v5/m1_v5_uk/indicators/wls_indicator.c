@@ -3,18 +3,26 @@
 
 #include "indicators.h"
 #include "wireless.h"
-#include "lowpower.h"
 
 static void wls_indicator_blink_cb(uint8_t idx) {
     (void)idx;
-    if (indicators_is_connected()) {
+    if (wireless_is_connected()) {
         led_wakeup();
     } else {
         /* All blinks exhausted without a connection — request sleep.
-         * The lpwr_is_allow_timeout_hook blocks external timeouts while
-         * blink indicators are active, so this callback is the primary
-         * sleep trigger for the disconnected case. */
-        lpwr_set_timeout_manual(true);
+         * sleep_board_can_sleep() blocks while blink indicators are active,
+         * so this callback is the primary sleep trigger for the
+         * disconnected case. */
+        sleep_request();
+    }
+}
+
+void wls_indicator_cancel_all(void) {
+    for (int i = 0; i < INDICATOR_COUNT; i++) {
+        if (indicators[i].active && indicators[i].blink_cb == wls_indicator_blink_cb) {
+            indicators[i].times    = 0;
+            indicators[i].blink_cb = NULL;
+        }
     }
 }
 

@@ -13,7 +13,6 @@
 #include "wls/wls.h"
 #include "wireless.h"
 #include "usb_main.h"
-#include "lowpower.h"
 
 typedef union {
     uint32_t raw;
@@ -25,7 +24,6 @@ typedef union {
 } confinfo_t;
 confinfo_t confinfo;
 
-// Weak function declaration for user override
 __attribute__((weak)) bool reset_settings_user(void);
 void reset_settings(void);
 
@@ -34,7 +32,6 @@ bool     charging_state        = false;
 bool     bat_full_flag         = false;
 bool     enable_bat_indicators = true;
 uint32_t bat_indicator_cnt     = 0;
-bool     lower_sleep           = false;
 bool     rk_bat_req_flag       = false;
 
 void eeconfig_confinfo_update(uint32_t raw) {
@@ -103,7 +100,6 @@ void keyboard_post_init_kb(void) {
     gpio_set_pin_output(USB_POWER_EN_PIN);
 
     setPinInput(BAT_CABLE_PIN);
-
     setPinInputHigh(BAT_FULL_PIN);
 
     wireless_init();
@@ -151,91 +147,17 @@ void suspend_power_down_kb(void) {
 }
 
 void suspend_wakeup_init_kb(void) {
-    /* LED power pins are managed by the frame callback in indicators.c. */
     board_set_suspending(false);
 
-    /* Don't reset board_current_val — the fader resumes from wherever
-     * the fade-down was interrupted, giving a smooth reversal. */
-
-    wireless_devs_change(wireless_get_current_devs(), wireless_get_current_devs(), false);
+    /* Skip transport reinitialization when locked — lock intentionally
+     * killed all connectivity.  The unlock sequence restores it. */
+    if (!kb_locked)
+        wireless_devs_change(wireless_get_current_devs(), wireless_get_current_devs(), false);
     suspend_wakeup_init_user();
-    wls_activity_set_timer(timer_read32());
-}
-
-/* Block external sleep timeouts (usb_remote_wakeup, wls_activity_hook)
- * while blink indicators are still running.  The indicator completion
- * callback is the primary sleep trigger — it fires lpwr_set_timeout_manual
- * after the last blink, at which point this hook returns true and the
- * timeout goes through immediately. */
-bool lpwr_is_allow_timeout_hook(void) {
-    return !indicators_any_blink_active();
-}
-
-/* Override the weak base implementation.  The default in lowpower.c
- * unconditionally blocks timeout when USB_DRIVER.state == USB_ACTIVE,
- * which prevents sleep when USB is selected but no cable is connected
- * (the USB peripheral stays ACTIVE even without VBUS).  We gate the
- * block on charging_state (cable-detect pin) instead. */
-bool lpwr_is_allow_timeout(void) {
-    uint32_t timeout = lpwr_timeout_value_read();
-
-    if (!lpwr_is_allow_timeout_hook()) {
-        lpwr_set_timeout_manual(false);
-        return false;
-    }
-
-    /* Block timeout only when USB is actively connected to a host. */
-    if (wireless_get_current_devs() == DEVS_USB &&
-        USB_DRIVER.state == USB_ACTIVE && charging_state) {
-        lpwr_set_timeout_manual(false);
-        return false;
-    }
-
-    if (lpwr_get_timeout_manual() || (timeout && (last_input_activity_elapsed() >= timeout))) {
-        lpwr_set_timeout_manual(false);
-        return true;
-    }
-
-    return false;
-}
-
-bool lpwr_is_allow_presleep_hook(void) {
-    if (!board_is_suspending()) {
-        /* First call: start the fade-down. */
-        board_set_suspending(true);
-        board_set_presleep_start(timer_read32());
-    }
-
-    /* If new input arrived since we started fading, abort sleep. */
-    if (last_input_activity_elapsed() < timer_elapsed32(board_get_presleep_start())) {
-        board_set_suspending(false);
-        lpwr_set_state(LPWR_NORMAL);
-        return false;
-    }
-
-    /* Disconnect USB if in USB mode and not charging (from default impl). */
-    if ((wireless_get_current_devs() == DEVS_USB) && (!charging_state)) {
-        if (USB_DRIVER.state != USB_STOP) {
-            usb_power_disconnect();
-            usbDisconnectBus(&USBD1);
-            usbStop(&USBD1);
-        }
-    }
-
-    /* Wait for all faders to reach zero before allowing sleep. */
-    if (board_get_current_val() > 0) return false;
-    for (uint8_t i = 0; i < fader_count(); i++) {
-        if (!fader_is_dark(fader_at(i))) return false;
-    }
-
-    /* Fade complete — cut power before sleep. */
-    gpio_write_pin_low(LED_POWER_EN_PIN);
-    gpio_write_pin_low(LED_BOOST_PIN);
-    return true;
+    wls_activity_reset();
 }
 
 void wireless_post_task(void) {
-    if (kb_locked) return;
     wls_activity_hook();
 }
 
@@ -255,9 +177,14 @@ uint32_t wls_process_long_press(uint32_t trigger_time, void *cb_arg) {
     return 0;
 }
 
+static deferred_token wls_pair_token = INVALID_DEFERRED_TOKEN;
+
+bool wls_is_pair_pending(void) {
+    return wls_pair_token != INVALID_DEFERRED_TOKEN;
+}
+
 bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
-    static uint16_t keycode_shadow                     = 0x00;
-    static deferred_token wls_process_long_press_token = INVALID_DEFERRED_TOKEN;
+    static uint16_t keycode_shadow = 0x00;
 
     keycode_shadow = keycode;
 
@@ -270,12 +197,12 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {                                                                                       \
                 if (wireless_get_current_devs() != wls_dev)                                                                    \
                     wireless_devs_change(wireless_get_current_devs(), wls_dev, false);                                         \
-                if (wls_process_long_press_token == INVALID_DEFERRED_TOKEN) {                                                  \
-                    wls_process_long_press_token = defer_exec(WLS_KEYCODE_PAIR_TIME, wls_process_long_press, &keycode_shadow); \
+                if (wls_pair_token == INVALID_DEFERRED_TOKEN) {                                                  \
+                    wls_pair_token = defer_exec(WLS_KEYCODE_PAIR_TIME, wls_process_long_press, &keycode_shadow); \
                 }                                                                                                              \
             } else {                                                                                                           \
-                cancel_deferred_exec(wls_process_long_press_token);                                                            \
-                wls_process_long_press_token = INVALID_DEFERRED_TOKEN;                                                         \
+                cancel_deferred_exec(wls_pair_token);                                                            \
+                wls_pair_token = INVALID_DEFERRED_TOKEN;                                                         \
             }                                                                                                                  \
         } while (false)
 
@@ -290,7 +217,7 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
         default:     return true;
     }
 
-    wls_activity_set_timer(timer_read32());
+    wls_activity_reset();
     return false;
 }
 
@@ -302,8 +229,8 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
 
-    if (*md_getp_state() == MD_STATE_CONNECTED) {
-        wls_activity_set_timer(timer_read32());
+    if (wireless_is_connected()) {
+        wls_activity_reset();
     }
 
     if (!process_record_user(keycode, record)) {
@@ -396,28 +323,18 @@ void matrix_scan_kb(void) {
         rgb_matrix_enable_noeeprom();
     }
 
-    /* Guard: matrix_scan_kb() can be called before keyboard_post_init_kb() (e.g. by
-     * bootmagic, required by VIA). The wireless/smsg subsystem isn't initialised at
-     * that point, so skip all wireless work until post-init has run.
-     * Also skip when transport-locked — no need to poll charging or send
-     * devctrl commands, and we don't want activity to delay sleep. */
-    if (!wireless_ready || kb_locked) return;
+    /* Skip before init (bootmagic/VIA). */
+    if (!wireless_ready) return;
+
+    /* Always poll GPIO so the charge LED works even when locked. */
+    charging_state = readPin(BAT_CABLE_PIN);
+    bat_full_flag = readPin(BAT_FULL_PIN);
+
+    /* Skip module commands and further processing when locked. */
+    if (kb_locked) return;
 
     static uint32_t charge_poll_time = 0;
     uint8_t charge_cmd;
-
-    {
-        bool was_charging = charging_state;
-        charging_state = readPin(BAT_CABLE_PIN);
-
-        /* Detect USB cable removal: force DISCONNECTED state so the
-         * connection indicator starts blinking (like BT disconnect). */
-        if (was_charging && !charging_state && wireless_get_current_devs() == DEVS_USB) {
-            *md_getp_state() = MD_STATE_DISCONNECTED;
-            wls_activity_set_timer(0x00);
-        }
-    }
-    bat_full_flag = readPin(BAT_FULL_PIN);
 
     if (charging_state && bat_full_flag) {
         charge_cmd = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
@@ -437,77 +354,44 @@ void matrix_scan_kb(void) {
 }
 
 void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
+    /* Skip indicators and EEPROM when locked — the lock/unlock
+     * sequence manages connectivity and indicators directly. */
+    if (kb_locked) return;
+
+    /* Persist device selection to EEPROM. */
     if (confinfo.devs != wireless_get_current_devs()) {
         confinfo.devs = wireless_get_current_devs();
         if (confinfo.devs > 0 && confinfo.devs < 4) confinfo.last_btdevs = confinfo.devs;
         eeconfig_confinfo_update(confinfo.raw);
     }
 
-    uint8_t blinks;
-    if (new_devs == DEVS_USB)
-        blinks = USB_BLINK_COUNT;
-    else if (reset)
-        blinks = WLS_PAIR_BLINK_COUNT;
-    else
-        blinks = WLS_BLINK_COUNT;
+    /* Connection indicator: pairing (reset) blinks faster. */
+    uint8_t  blinks   = (new_devs == DEVS_USB) ? USB_BLINK_COUNT
+                       : reset                  ? WLS_PAIR_BLINK_COUNT
+                                                : WLS_BLINK_COUNT;
+    uint32_t interval = (new_devs == DEVS_USB) ? USB_BLINK_INTERVAL
+                       : reset                  ? WLS_PAIR_BLINK_INTERVAL
+                                                : WLS_BLINK_INTERVAL;
 
-    switch (new_devs) {
-        case DEVS_USB: {
-            if (reset) {
-                wls_indicator_set(LED_INDEX_USB, (RGB){COLOR_USB}, 200, blinks);
-            } else {
-                wls_indicator_set(LED_INDEX_USB, (RGB){COLOR_USB}, 500, blinks);
-            }
-        } break;
-        case DEVS_BT1: {
-            if (reset) {
-                wls_indicator_set(LED_INDEX_BT1, (RGB){COLOR_BT1}, 200, blinks);
-            } else {
-                wls_indicator_set(LED_INDEX_BT1, (RGB){COLOR_BT1}, 500, blinks);
-            }
-        } break;
-        case DEVS_BT2: {
-            if (reset) {
-                wls_indicator_set(LED_INDEX_BT2, (RGB){COLOR_BT2}, 200, blinks);
-            } else {
-                wls_indicator_set(LED_INDEX_BT2, (RGB){COLOR_BT2}, 500, blinks);
-            }
-        } break;
-        case DEVS_BT3: {
-            if (reset) {
-                wls_indicator_set(LED_INDEX_BT3, (RGB){COLOR_BT3}, 200, blinks);
-            } else {
-                wls_indicator_set(LED_INDEX_BT3, (RGB){COLOR_BT3}, 500, blinks);
-            }
-        } break;
-        case DEVS_BT4: {
-            if (reset) {
-                wls_indicator_set(LED_INDEX_BT4, (RGB){COLOR_BT4}, 200, blinks);
-            } else {
-                wls_indicator_set(LED_INDEX_BT4, (RGB){COLOR_BT4}, 500, blinks);
-            }
-        } break;
-        case DEVS_BT5: {
-            if (reset) {
-                wls_indicator_set(LED_INDEX_BT5, (RGB){COLOR_BT5}, 200, blinks);
-            } else {
-                wls_indicator_set(LED_INDEX_BT5, (RGB){COLOR_BT5}, 500, blinks);
-            }
-        } break;
-        case DEVS_2G4: {
-            if (reset) {
-                wls_indicator_set(LED_INDEX_2G4, (RGB){COLOR_2G4}, 200, blinks);
-            } else {
-                wls_indicator_set(LED_INDEX_2G4, (RGB){COLOR_2G4}, 500, blinks);
-            }
-        } break;
-        default:
-            break;
-    }
+    /* LED index and color for each device. */
+    static const uint8_t led_map[] = {
+        [DEVS_USB] = LED_INDEX_USB, [DEVS_BT1] = LED_INDEX_BT1,
+        [DEVS_BT2] = LED_INDEX_BT2, [DEVS_BT3] = LED_INDEX_BT3,
+        [DEVS_BT4] = LED_INDEX_BT4, [DEVS_BT5] = LED_INDEX_BT5,
+        [DEVS_2G4] = LED_INDEX_2G4,
+    };
+    static const RGB color_map[] = {
+        [DEVS_USB] = {COLOR_USB}, [DEVS_BT1] = {COLOR_BT1},
+        [DEVS_BT2] = {COLOR_BT2}, [DEVS_BT3] = {COLOR_BT3},
+        [DEVS_BT4] = {COLOR_BT4}, [DEVS_BT5] = {COLOR_BT5},
+        [DEVS_2G4] = {COLOR_2G4},
+    };
+
+    if (new_devs < ARRAY_SIZE(led_map))
+        wls_indicator_set(led_map[new_devs], color_map[new_devs], interval, blinks);
 }
 
 __attribute__((weak)) bool reset_settings_user(void) {
-    // Default implementation - can be overridden in keymap
     return true;
 }
 
@@ -520,24 +404,8 @@ void reset_settings(void) {
     if (reset_settings_user() != true) {
         return;
     }
-    wls_activity_set_timer(timer_read32());
+    wls_activity_reset();
     keyboard_post_init_kb();
-}
-
-void lpwr_wakeup_hook(void) {
-    if (kb_locked) {
-        /* Don't start a connection attempt — go straight back to sleep. */
-        lpwr_set_timeout_manual(true);
-        return;
-    }
-
-    wls_activity_hook();
-
-    /* Reset fader for smooth fade-up from black. */
-    board_set_suspending(false);
-    board_set_current_val(0);
-
-    /* LED power pins are managed by the frame callback in indicators.c. */
 }
 
 bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {

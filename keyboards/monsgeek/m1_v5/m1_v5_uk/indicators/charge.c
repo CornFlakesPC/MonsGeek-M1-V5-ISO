@@ -6,13 +6,11 @@
 
 #include "wireless.h"
 #include "module.h"
-#include "lowpower.h"
 
 fader_t *charge_fader;
 
 extern bool charging_state;
 extern bool bat_full_flag;
-extern bool lower_sleep;
 
 void charge_update(void) {
     static uint32_t deep_discharge_timer = 0;
@@ -31,7 +29,7 @@ void charge_update(void) {
      * The green "full" indicator is hidden when the board is used purely
      * as a wired USB keyboard (DIP middle or USB profile connected). */
     extern bool dip_usb_only;
-    bool usb_connected = (wireless_get_current_devs() == DEVS_USB) && indicators_is_connected();
+    bool usb_connected = (wireless_get_current_devs() == DEVS_USB) && wireless_is_connected();
     RGB color = {0, 0, 0};
     if (charging_state && !latched_full) {
         color = (RGB){0xFF, 0xFF, 0x00};
@@ -52,8 +50,8 @@ void charge_update(void) {
                 deep_discharge_timer = timer_read32();
             if (timer_elapsed32(deep_discharge_timer) > 60000) {
                 deep_discharge_timer = 0;
-                lower_sleep          = true;
-                lpwr_set_timeout_manual(true);
+                sleep_set_deep(true);
+                sleep_request();
             }
         }
     } else {

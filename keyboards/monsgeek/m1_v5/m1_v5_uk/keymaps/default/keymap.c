@@ -6,7 +6,9 @@
 #include "mousekey.h"
 #include "config.h"
 #include "wireless.h"
+#include "usb_main.h"
 #include "indicators/board.h"
+#include "indicators/wls_indicator.h"
 
 typedef union {
     uint32_t raw;
@@ -69,7 +71,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KB_LOCK,  KC_BRID,  KC_BRIU,  KC_MCTL,  KC_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  KC_GAME,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  KC_GAME,  KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
         MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  _______,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
@@ -77,7 +79,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KB_LOCK,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  KC_GAME,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  KC_GAME,  KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
         MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  GU_TOGG,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
@@ -126,7 +128,8 @@ static void update_overlay(void) {
  * Sequence: ↑ ↑ ↓ ↓ ← → ← →  */
 bool           kb_locked       = false;
 static uint8_t unlock_pos      = 0;
-static uint8_t kb_lock_saved_v = 0;
+static uint8_t kb_lock_saved_v    = 0;
+static uint8_t kb_lock_saved_devs = DEVS_USB;
 static const uint16_t unlock_seq[] = {
     KC_UP, KC_UP, KC_DOWN, KC_DOWN,
     KC_LEFT, KC_RIGHT, KC_LEFT, KC_RIGHT,
@@ -164,8 +167,16 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     /* Restore brightness and wireless connection.
                      * matrix_scan_kb auto-re-enables the engine. */
                     board_set_user_val(kb_lock_saved_v);
-                    wireless_devs_change(wireless_get_current_devs(),
-                                         wireless_get_current_devs(), false);
+                    /* Reconnect USB bus only if restoring USB mode.
+                     * The driver was kept running during lock — just
+                     * toggling the pull-up gives a clean reconnect. */
+                    if (kb_lock_saved_devs == DEVS_USB) {
+                        usb_power_connect();
+                        usbConnectBus(&USBD1);
+                    }
+                    /* Restore the saved wireless/USB profile. */
+                    wireless_devs_change(!kb_lock_saved_devs,
+                                         kb_lock_saved_devs, false);
                     /* Unlock feedback: brief green flash on arrow cluster. */
                     indicator_set(3, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* LEFT */
                     indicator_set(4, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* DOWN */
@@ -197,11 +208,22 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     switch (keycode) {
         case KB_LOCK:
             if (record->event.pressed) {
-                /* Switch wireless module to USB mode to stop BT/2.4G.
-                 * Flush synchronously — kb_locked skips wireless_task(). */
+                /* Lock immediately so nothing in the flush loop can
+                 * start new indicators or connection attempts. */
+                kb_lock_saved_devs = wireless_get_current_devs();
+                wls_indicator_cancel_all();
+                kb_locked = true;
+                /* Tell the module to stop BT/2.4G. */
                 md_send_devctrl(MD_SND_CMD_DEVCTRL_USB);
                 while (smsg_is_busy()) wireless_task();
-                kb_locked  = true;
+                /* Disconnect USB bus (disable D+ pull-up) so the host
+                 * doesn't see the device.  Keep the USB driver running
+                 * — stopping it loses clock state on WB32, and
+                 * restart_usb_driver can't fully recover it.  Just
+                 * toggling the pull-up is a clean disconnect/reconnect
+                 * that the host handles reliably. */
+                usbDisconnectBus(&USBD1);
+                usb_power_disconnect();
                 unlock_pos = 0;
                 /* Force all layers off and clear held state so the Fn
                  * layer doesn't stay active (its release will be blocked). */

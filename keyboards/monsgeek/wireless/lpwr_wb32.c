@@ -1,5 +1,10 @@
 // Copyright 2024 Su (@isuua)
+// Copyright 2026 Dennis Marttinen (@twelho)
 // SPDX-License-Identifier: GPL-2.0-or-later
+
+/* WB32FQ95 hardware: MCU stop mode entry, EXTI wake source setup,
+ * and clock restoration after wake.  Board-agnostic — board-specific
+ * GPIO setup goes in sleep_board_exti_setup(). */
 
 #include "quantum.h"
 #include "wireless.h"
@@ -7,9 +12,8 @@
 
 #ifndef LPWR_UART_WAKEUP_DISABLE
 #    include "uart.h"
-/* UART_RX_PAL_MODE is defined locally in platforms/chibios/drivers/uart_serial.c
- * and not exposed via uart.h. Duplicate the fallback logic here so that
- * lpwr_clock_enable() can reconfigure the RX pin after waking from stop mode. */
+/* UART_RX_PAL_MODE is defined locally in platforms/chibios/drivers/uart_serial.c.
+ * Duplicate the fallback here for lpwr_clock_enable(). */
 #    ifndef UART_RX_PAL_MODE
 #        ifdef USE_GPIOV1
 #            define UART_RX_PAL_MODE PAL_MODE_INPUT
@@ -41,24 +45,28 @@ static const uint32_t post_lp_code[] = {553863177u, 554459777u, 1208509121u, 514
 extern void __early_init(void);
 extern void matrix_init_pins(void);
 
+/* ------------------------------------------------------------------ */
+/* EXTI callback — sets wake source from interrupt context               */
+/* ------------------------------------------------------------------ */
+
 void palcallback_cb(uint8_t line) __attribute__((weak));
 void palcallback_cb(uint8_t line) {}
 
-void palcallback(void *arg) {
+static void palcallback(void *arg) {
     uint8_t line = (uint32_t)arg & 0xFF;
 
     switch (line) {
 #ifndef LPWR_UART_WAKEUP_DISABLE
-        case PAL_PAD(UART_RX_PIN): {
-            lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_UART);
-        } break;
+        case PAL_PAD(UART_RX_PIN):
+            sleep_set_wake_source(WAKE_UART);
+            break;
 #endif
-        case 18: {
-            lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_USB);
-        } break;
-        default: {
-            lpwr_set_sleep_wakeupcd(LPWR_WAKEUP_MATRIX);
-        } break;
+        case 18:
+            sleep_set_wake_source(WAKE_USB);
+            break;
+        default:
+            sleep_set_wake_source(WAKE_MATRIX);
+            break;
     }
 
     palcallback_cb(line);
@@ -67,15 +75,16 @@ void palcallback(void *arg) {
     EXTI->PR = 0xFFFFFFFF;
 }
 
-void pal_events_init(void) {
+static void pal_events_init(void) {
     for (uint8_t i = 0; i < 16; i++) {
         _pal_events[i].cb  = palcallback;
         _pal_events[i].arg = (void *)(uint32_t)i;
     }
 }
 
-void lpwr_exti_init_hook(void) __attribute__((weak));
-void lpwr_exti_init_hook(void) {}
+/* ------------------------------------------------------------------ */
+/* EXTI init — configure matrix + UART + USB as wake sources            */
+/* ------------------------------------------------------------------ */
 
 void lpwr_exti_init(void) {
     pal_events_init();
@@ -87,7 +96,6 @@ void lpwr_exti_init(void) {
             writePinLow(col_pins[i]);
         }
     }
-
     for (uint8_t i = 0; i < ARRAY_SIZE(row_pins); i++) {
         if (row_pins[i] != NO_PIN) {
             setPinInputHigh(row_pins[i]);
@@ -102,7 +110,6 @@ void lpwr_exti_init(void) {
             writePinLow(row_pins[i]);
         }
     }
-
     for (uint8_t i = 0; i < ARRAY_SIZE(col_pins); i++) {
         if (col_pins[i] != NO_PIN) {
             setPinInputHigh(col_pins[i]);
@@ -113,20 +120,27 @@ void lpwr_exti_init(void) {
 #endif
 
 #ifndef LPWR_UART_WAKEUP_DISABLE
-    extern bool lower_sleep;
-    if (!lower_sleep) {
+    /* In deep sleep, don't listen for UART (module is shut down).
+     * Only matrix and cable/USB can wake. */
+    if (!sleep_is_deep()) {
         setPinInput(UART_RX_PIN);
         waitInputPinDelay();
         palEnableLineEvent(UART_RX_PIN, PAL_EVENT_MODE_BOTH_EDGES);
     }
 #endif
+
     palEnableLineEvent(A12, PAL_EVENT_MODE_RISING_EDGE);
     nvicEnableVector(USBP_WKUP_IRQn, 6);
-    lpwr_exti_init_hook();
 
-    /* IRQ subsystem initialization.*/
+    /* Board-specific EXTI setup (cable detect pin, etc.). */
+    sleep_board_exti_setup();
+
     irqInit();
 }
+
+/* ------------------------------------------------------------------ */
+/* Clock restore after stop mode                                        */
+/* ------------------------------------------------------------------ */
 
 void lpwr_clock_enable_user(void) __attribute__((weak));
 void lpwr_clock_enable_user(void) {}
@@ -137,43 +151,35 @@ void lpwr_clock_enable(void) {
     PWR->ANAKEY1 = 0x03;
     PWR->ANAKEY2 = 0x0C;
     ANCTL->USBPCR &= ~(ANCTL_USBPCR_DMSTEN | ANCTL_USBPCR_DPSTEN);
-    /* Locks write to ANCTL registers */
     PWR->ANAKEY1 = 0x00;
     PWR->ANAKEY2 = 0x00;
 
-    /* Enable SFM clock */
     RCC->AHBENR1 |= RCC_AHBENR1_CRCSFMEN;
-
-    /* Enable USB peripheral clock */
     RCC->AHBENR1 |= RCC_AHBENR1_USBEN;
-
-    /* Configure USB FIFO clock source */
     RCC->USBFIFOCLKSRC = RCC_USBFIFOCLKSRC_USBCLK;
-
-    /* Enable USB FIFO clock */
     RCC->USBFIFOCLKENR = RCC_USBFIFOCLKENR_CLKEN;
 
-    /* Configure and enable USBCLK */
-#        if (WB32_USBPRE == WB32_USBPRE_DIV1P5)
+#if (WB32_USBPRE == WB32_USBPRE_DIV1P5)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
     RCC->USBPRE    = RCC_USBPRE_SRCEN;
-    RCC->USBPRE |= RCC_USBPRE_RATIO_1_5;
-    RCC->USBPRE |= RCC_USBPRE_DIVEN;
-#        elif (WB32_USBPRE == WB32_USBPRE_DIV1)
+    RCC->USBPRE   |= RCC_USBPRE_RATIO_1_5;
+    RCC->USBPRE   |= RCC_USBPRE_DIVEN;
+#elif (WB32_USBPRE == WB32_USBPRE_DIV1)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
     RCC->USBPRE    = RCC_USBPRE_SRCEN;
-    RCC->USBPRE |= 0x00;
-#        elif (WB32_USBPRE == WB32_USBPRE_DIV2)
+    RCC->USBPRE   |= 0x00;
+#elif (WB32_USBPRE == WB32_USBPRE_DIV2)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
     RCC->USBPRE    = RCC_USBPRE_SRCEN;
-    RCC->USBPRE |= RCC_USBPRE_RATIO_2;
-    RCC->USBPRE |= RCC_USBPRE_DIVEN;
-#        elif (WB32_USBPRE == WB32_USBPRE_DIV3)
+    RCC->USBPRE   |= RCC_USBPRE_RATIO_2;
+    RCC->USBPRE   |= RCC_USBPRE_DIVEN;
+#elif (WB32_USBPRE == WB32_USBPRE_DIV3)
     RCC->USBCLKENR = RCC_USBCLKENR_CLKEN;
     RCC->USBPRE    = RCC_USBPRE_SRCEN;
-    RCC->USBPRE |= RCC_USBPRE_RATIO_3;
-    RCC->USBPRE |= RCC_USBPRE_DIVEN;
+    RCC->USBPRE   |= RCC_USBPRE_RATIO_3;
+    RCC->USBPRE   |= RCC_USBPRE_DIVEN;
 #endif
+
     rccEnableEXTI();
 
 #if WB32_SERIAL_USE_UART1
@@ -218,41 +224,34 @@ void lpwr_clock_enable(void) {
     lpwr_clock_enable_user();
 }
 
-void wb32_stop_mode(void) {
+/* ------------------------------------------------------------------ */
+/* MCU stop mode entry                                                  */
+/* ------------------------------------------------------------------ */
+
+static void wb32_stop_mode(void) {
     SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
 
-    /* Prevent the chip from being unable to enter stop mode due to pending interrupts */
-#if 1
+    /* Clear pending interrupts that could prevent entering stop mode. */
     EXTI->PR = 0x7FFFF;
     for (uint8_t i = 0; i < 8; i++) {
         for (uint8_t j = 0; j < 32; j++) {
-            if (NVIC->ISPR[i] & (0x01UL < j)) {
-                NVIC->ICPR[i] = (0x01UL < j);
-            }
+            if (NVIC->ISPR[i] & (0x01UL << j))
+                NVIC->ICPR[i] = (0x01UL << j);
         }
     }
-    SCB->ICSR |= SCB_ICSR_PENDSTCLR_Msk; // Clear Systick IRQ Pending
-#endif
+    SCB->ICSR |= SCB_ICSR_PENDSTCLR_Msk;
 
-    /* Clear all bits except DBP and FCLKSD bit */
+    /* Configure stop mode: LP4, S32KON */
     PWR->CR0 &= 0x09U;
-
-    // STOP LP4 MODE S32KON
     PWR->CR0 |= 0x3B004U;
     PWR->CFGR = 0x3B3;
 
     PRE_LP();
 
-    /* Set SLEEPDEEP bit of Cortex System Control Register */
     SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk;
-
-    /* Request Wait For Interrupt */
     __WFI();
-
     POST_LP();
-
-    /* Clear SLEEPDEEP bit of Cortex System Control Register */
-    SCB->SCR &= (~SCB_SCR_SLEEPDEEP_Msk);
+    SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;
 
     SysTick->CTRL |= SysTick_CTRL_ENABLE_Msk;
 }

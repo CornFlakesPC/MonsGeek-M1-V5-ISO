@@ -55,8 +55,11 @@
  * Pairing mode (long-press) gets a higher count since the user is actively
  * waiting for the host to discover the keyboard. */
 #define USB_BLINK_COUNT                     6
+#define USB_BLINK_INTERVAL                  500 /* ms between blink toggles */
 #define WLS_BLINK_COUNT                     12
+#define WLS_BLINK_INTERVAL                  500
 #define WLS_PAIR_BLINK_COUNT                48
+#define WLS_PAIR_BLINK_INTERVAL             200
 
 /* UART */
 #define UART_DRIVER                         SD3

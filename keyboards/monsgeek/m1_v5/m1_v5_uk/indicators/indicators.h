@@ -45,11 +45,6 @@ void indicators_clear_layer(void);
 void indicators_show_layer(void);
 void indicators_hide_layer(void);
 
-/* Returns true when the device has an active connection to a host.
- * For wireless (BT/2.4G) this checks the module state; for USB it
- * checks the ChibiOS driver state. */
-bool indicators_is_connected(void);
-
 /* Returns true if any LED output is needed (current or requested).
  * Used by the frame callback for power/engine management, and by
  * matrix_scan_kb to re-enable the engine when it has been auto-disabled. */
