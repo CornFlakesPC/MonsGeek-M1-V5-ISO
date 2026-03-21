@@ -6,6 +6,7 @@
 #include "mousekey.h"
 #include "config.h"
 #include "wireless.h"
+#include "indicators/board.h"
 
 typedef union {
     uint32_t raw;
@@ -43,8 +44,8 @@ enum layers {
 
 enum custom_keycodes {
     SYS_TOG = SAFE_RANGE,     // Toggle Windows/Mac mode
-    HS_SIRI,                  // Activate Siri (Mac)
-    HS_DIR,                   // Toggle gaming mode (WASD → arrows)
+    KC_SIRI,                  // Activate Siri (Mac)
+    KC_GAME,                   // Toggle gaming mode (WASD → arrows)
     FN_LAYER,                 // Dynamic function layer switch
     FN_STAT,                  // Fn + RCtrl: keyboard status overlay
     FN_HELP,                  // Fn + RAlt: shortcut help overlay
@@ -65,10 +66,10 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KC_LCTL,  KC_LGUI,  KC_LALT,                      KC_SPC,                                 KC_RALT,  FN_LAYER, KC_RCTL,  KC_LEFT,  KC_DOWN,  KC_RGHT),
 
     [MAC_FN] = LAYOUT( /* Mac Function */
-        KB_LOCK,  KC_BRID,  KC_BRIU,  KC_MCTL,  HS_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
+        KB_LOCK,  KC_BRID,  KC_BRIU,  KC_MCTL,  KC_SIRI,  _______,  KC_MPRV,  KC_MPLY,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  KC_GAME,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
         MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  _______,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
@@ -76,7 +77,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         KB_LOCK,  KC_MYCM,  KC_MAIL,  KC_WSCH,  KC_WHOM,  KC_MSEL,  KC_MPLY,  KC_MPRV,  KC_MNXT,  _______,  _______,  _______,  _______,  _______,  RM_TOGG,
         _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  _______,  RM_PREV,
         _______,  MS_WHLU,  MS_UP,    MS_WHLD,  MS_BTN3,  _______,  _______,  _______,  KC_INS,   _______,  KC_PSCR,  _______,  _______,            RM_SPDU,
-        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  HS_DIR,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
+        SYS_TOG,  MS_LEFT,  MS_DOWN,  MS_RGHT,  MS_BTN2,  KC_GAME,   KC_USB,   KC_BT1,   KC_BT2,   KC_BT3,   KC_BT4,   KC_BT5,   KC_2G4,   _______,  RM_SPDD,
         MS_RAMP,  _______,  _______,  _______,  KC_CALC,  _______,  _______,  NK_TOGG,  _______,  _______,  _______,  _______,  _______,  RM_VALU,  RM_NEXT,
         _______,  GU_TOGG,  _______,                      MS_BTN1,                                FN_HELP,  _______,  FN_STAT,  RM_SATD,  RM_VALD,  RM_SATU),
 
@@ -93,8 +94,33 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 // KEYMAP STATE VARIABLES
 // ============================================================================
 
-static bool fn_stat_held = false;  // Fn + RCtrl: status overlay
-static bool fn_help_held = false;  // Fn + RAlt: help overlay
+/* Fn overlay modes — computed from held modifier keys. */
+enum {
+    OVERLAY_NONE   = 0,
+    OVERLAY_STATUS = 1,  /* Fn + RCtrl */
+    OVERLAY_HELP   = 2,  /* Fn + RAlt */
+    OVERLAY_DANGER = 3,  /* Fn + RCtrl + RAlt */
+};
+
+static bool    fn_stat_held = false;
+static bool    fn_help_held = false;
+static uint8_t overlay      = OVERLAY_NONE;
+
+static void update_overlay(void) {
+    overlay = fn_stat_held | (fn_help_held << 1);
+
+    if (overlay == OVERLAY_DANGER)
+        layer_on(XTRA);
+    else
+        layer_off(XTRA);
+
+    if (overlay != OVERLAY_NONE)
+        indicators_show_layer();
+    else
+        indicators_hide_layer();
+
+    rk_bat_req_flag = (overlay == OVERLAY_STATUS);
+}
 
 /* Transport lock — blocks all output until the Konami Code is entered.
  * Sequence: ↑ ↑ ↓ ↓ ← → ← →  */
@@ -137,14 +163,14 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     unlock_pos = 0;
                     /* Restore brightness and wireless connection.
                      * matrix_scan_kb auto-re-enables the engine. */
-                    fader_set_board_user_val(kb_lock_saved_v);
+                    board_set_user_val(kb_lock_saved_v);
                     wireless_devs_change(wireless_get_current_devs(),
                                          wireless_get_current_devs(), false);
                     /* Unlock feedback: brief green flash on arrow cluster. */
-                    rgb_matrix_hs_indicator_set(3, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* LEFT */
-                    rgb_matrix_hs_indicator_set(4, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* DOWN */
-                    rgb_matrix_hs_indicator_set(5, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* RIGHT */
-                    rgb_matrix_hs_indicator_set(65, (RGB){0x00, 0xFF, 0x00}, 200, 2); /* UP */
+                    indicator_set(3, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* LEFT */
+                    indicator_set(4, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* DOWN */
+                    indicator_set(5, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* RIGHT */
+                    indicator_set(65, (RGB){0x00, 0xFF, 0x00}, 200, 2); /* UP */
                 }
             } else {
                 unlock_pos = (keycode == unlock_seq[0]) ? 1 : 0;
@@ -181,22 +207,20 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                  * layer doesn't stay active (its release will be blocked). */
                 layer_off(MAC_FN);
                 layer_off(WIN_FN);
-                layer_off(XTRA);
                 fn_stat_held = false;
                 fn_help_held = false;
-                rk_bat_req_flag = false;
-                indicators_hide_layer();
+                update_overlay();
                 clear_keyboard();
                 /* Lock feedback: brief red flash on arrow cluster, then LEDs off. */
-                rgb_matrix_hs_indicator_set(3, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* LEFT */
-                rgb_matrix_hs_indicator_set(4, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */
-                rgb_matrix_hs_indicator_set(5, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* RIGHT */
-                rgb_matrix_hs_indicator_set(65, (RGB){0xFF, 0x00, 0x00}, 200, 2); /* UP */
+                indicator_set(3, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* LEFT */
+                indicator_set(4, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */
+                indicator_set(5, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* RIGHT */
+                indicator_set(65, (RGB){0xFF, 0x00, 0x00}, 200, 2); /* UP */
                 /* Save brightness and fade board LEDs to black.
                  * The frame callback auto-disables the engine once all
                  * faders reach zero. */
-                kb_lock_saved_v = fader_get_board_user_val();
-                fader_set_board_user_val(0);
+                kb_lock_saved_v = board_get_user_val();
+                board_set_user_val(0);
             }
             return false;
 
@@ -250,11 +274,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 user_config.is_mac_mode = !user_config.is_mac_mode;
                 if (user_config.is_mac_mode) {
-                    rgb_matrix_hs_indicator_set(52, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
+                    indicator_set(52, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
                     keymap_config.swap_lalt_lgui = true;
                     keymap_config.swap_ralt_rgui = true;
                 } else {
-                    rgb_matrix_hs_indicator_set(52, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
+                    indicator_set(52, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
                     keymap_config.swap_lalt_lgui = false;
                     keymap_config.swap_ralt_rgui = false;
                 }
@@ -266,9 +290,9 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 // nkro hasn't been toggled yet, so !nkro is the state after toggle
                 if (!keymap_config.nkro) {
-                    rgb_matrix_hs_indicator_set(71, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = NKRO on
+                    indicator_set(71, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = NKRO on
                 } else {
-                    rgb_matrix_hs_indicator_set(71, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = NKRO off
+                    indicator_set(71, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = NKRO off
                 }
             }
             return true;
@@ -278,14 +302,14 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 // no_gui hasn't been toggled yet, so !no_gui is the state after toggle
                 if (keymap_config.no_gui) {
-                    rgb_matrix_hs_indicator_set(80, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Win key active
+                    indicator_set(80, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Win key active
                 } else {
-                    rgb_matrix_hs_indicator_set(80, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win key locked
+                    indicator_set(80, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win key locked
                 }
             }
             return true;
 
-        case HS_SIRI:
+        case KC_SIRI:
             if (record->event.pressed) {
                 register_code(KC_LCMD);
                 register_code(KC_SPC);
@@ -296,17 +320,18 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             }
             return false;
 
-        case HS_DIR:
+        case KC_GAME:
             if (record->event.pressed) {
                 user_config.dir_flag = !user_config.dir_flag;
                 if (user_config.dir_flag) {
-                    rgb_matrix_hs_indicator_set(57, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = on
+                    indicator_set(57, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = on
                 } else {
-                    rgb_matrix_hs_indicator_set(57, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = off
+                    indicator_set(57, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = off
                 }
                 user_config_write();
             }
             return false;
+
         // ============================================================================
         // GAMING MODE: WASD → Arrow keys when dir_flag is active
         // ============================================================================
@@ -364,6 +389,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 return false;
             }
             return true;
+
         case KC_RALT:
             if (user_config.swap_ralt_rgui) {
                 if (record->event.pressed) {
@@ -377,51 +403,27 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
 
         case FN_LAYER:
             if (record->event.pressed) {
-                if (user_config.is_mac_mode) {
+                if (user_config.is_mac_mode)
                     layer_on(MAC_FN);
-                } else {
+                else
                     layer_on(WIN_FN);
-                }
-                /* No overlay on bare Fn — lets the user adjust RGB
-                 * settings while seeing the effect in real time. */
             } else {
                 layer_off(MAC_FN);
                 layer_off(WIN_FN);
-                layer_off(XTRA);
                 fn_stat_held = false;
                 fn_help_held = false;
-                rk_bat_req_flag = false;
-                indicators_hide_layer();
+                update_overlay();
             }
             return false;
 
         case FN_STAT:
             fn_stat_held = record->event.pressed;
-            rk_bat_req_flag = fn_stat_held;
-            if (fn_stat_held && fn_help_held) {
-                layer_on(XTRA);
-            } else {
-                layer_off(XTRA);
-            }
-            if (fn_stat_held || fn_help_held) {
-                indicators_show_layer();
-            } else {
-                indicators_hide_layer();
-            }
+            update_overlay();
             return false;
 
         case FN_HELP:
             fn_help_held = record->event.pressed;
-            if (fn_stat_held && fn_help_held) {
-                layer_on(XTRA);
-            } else {
-                layer_off(XTRA);
-            }
-            if (fn_stat_held || fn_help_held) {
-                indicators_show_layer();
-            } else {
-                indicators_hide_layer();
-            }
+            update_overlay();
             return false;
     }
 
@@ -463,22 +465,22 @@ void keyboard_post_init_user(void) {
 layer_state_t layer_state_set_user(layer_state_t state) {
     if (layer_state_cmp(state, XTRA)) {
         /* Entering XTRA: set persistent red indicators for dangerous keys. */
-        rgb_matrix_hs_indicator_set(XTRA_LED_BOOT,  (RGB){0xFF, 0x00, 0x00}, 0, 1);
-        rgb_matrix_hs_indicator_set(XTRA_LED_EECLR, (RGB){0xFF, 0x00, 0x00}, 0, 1);
+        indicator_set(XTRA_LED_BOOT,  (RGB){0xFF, 0x00, 0x00}, 0, 1);
+        indicator_set(XTRA_LED_EECLR, (RGB){0xFF, 0x00, 0x00}, 0, 1);
     } else {
         /* Leaving XTRA: fade out by setting times=0. */
-        for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
-            if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].interval == 0 &&
-                (hs_rgb_indicators[i].index == XTRA_LED_BOOT ||
-                 hs_rgb_indicators[i].index == XTRA_LED_EECLR)) {
-                hs_rgb_indicators[i].times = 0;
+        for (int i = 0; i < INDICATOR_COUNT; i++) {
+            if (indicators[i].active && indicators[i].interval == 0 &&
+                (indicators[i].fader->led == XTRA_LED_BOOT ||
+                 indicators[i].fader->led == XTRA_LED_EECLR)) {
+                indicators[i].times = 0;
             }
         }
     }
     return state;
 }
 
-bool hs_reset_settings_user(void) {
+bool reset_settings_user(void) {
     user_config.is_mac_mode = false;
     user_config.dir_flag = false;
 
@@ -520,13 +522,13 @@ static void fn_overlay_status(void) {
 
     /* Highlight the active connection device using its indicator color. */
     switch (wireless_get_current_devs()) {
-        case DEVS_BT1: fn_set(HS_RGB_BLINK_INDEX_BT1, HS_COLOR_BT1); break;
-        case DEVS_BT2: fn_set(HS_RGB_BLINK_INDEX_BT2, HS_COLOR_BT2); break;
-        case DEVS_BT3: fn_set(HS_RGB_BLINK_INDEX_BT3, HS_COLOR_BT3); break;
-        case DEVS_BT4: fn_set(HS_RGB_BLINK_INDEX_BT4, HS_COLOR_BT4); break;
-        case DEVS_BT5: fn_set(HS_RGB_BLINK_INDEX_BT5, HS_COLOR_BT5); break;
-        case DEVS_2G4: fn_set(HS_RGB_BLINK_INDEX_2G4, HS_COLOR_2G4); break;
-        case DEVS_USB: fn_set(HS_RGB_BLINK_INDEX_USB, HS_COLOR_USB); break;
+        case DEVS_BT1: fn_set(LED_INDEX_BT1, COLOR_BT1); break;
+        case DEVS_BT2: fn_set(LED_INDEX_BT2, COLOR_BT2); break;
+        case DEVS_BT3: fn_set(LED_INDEX_BT3, COLOR_BT3); break;
+        case DEVS_BT4: fn_set(LED_INDEX_BT4, COLOR_BT4); break;
+        case DEVS_BT5: fn_set(LED_INDEX_BT5, COLOR_BT5); break;
+        case DEVS_2G4: fn_set(LED_INDEX_2G4, COLOR_2G4); break;
+        case DEVS_USB: fn_set(LED_INDEX_USB, COLOR_USB); break;
         default: break;
     }
 
@@ -573,7 +575,7 @@ static void fn_overlay_help(void) {
     fn_set(54, FN_CLR_MOUSE);     /* MS_DOWN (S) */
     fn_set(55, FN_CLR_MOUSE);     /* MS_RGHT (D) */
     fn_set(56, FN_CLR_MOUSE);     /* MS_BTN2 (F) */
-    fn_set(57, FN_CLR_INTERNAL);  /* HS_DIR (game mode, G) */
+    fn_set(57, FN_CLR_INTERNAL);  /* KC_GAME (game mode, G) */
     fn_set(58, FN_CLR_INTERNAL);  /* USB (H) */
     fn_set(59, FN_CLR_INTERNAL);  /* BT1 (J) */
     fn_set(60, FN_CLR_INTERNAL);  /* BT2 (K) */
@@ -604,28 +606,17 @@ static void fn_overlay_help(void) {
 }
 
 bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
-    if (!layer_state_is(MAC_FN) && !layer_state_is(WIN_FN)) {
+    if (overlay == OVERLAY_NONE || overlay == OVERLAY_DANGER)
         return true;
-    }
 
-    /* XTRA (danger) layer is handled by persistent indicators in
-     * layer_state_set_user — no layer overlay needed here. */
-    if (layer_state_is(XTRA)) {
-        return true;
-    }
-
-    /* Clear targets each frame, then repaint the active overlay.
-     * Per-LED interpolation in the frame callback smoothly transitions
-     * layer_current toward these targets — handles add, remove, and
-     * recolor of individual LEDs without snapping. */
+    /* Clear all overlay targets, then repaint the active overlay.
+     * fader_set() is side-effect-free so the clear→set within a single
+     * frame is invisible to fader_update() — no fade restart. */
     indicators_clear_layer();
-
-    if (fn_stat_held) {
-        fn_overlay_status();
-    } else if (fn_help_held) {
-        fn_overlay_help();
+    switch (overlay) {
+        case OVERLAY_STATUS: fn_overlay_status(); break;
+        case OVERLAY_HELP:   fn_overlay_help();   break;
     }
-
     return true;
 }
 

@@ -1,43 +1,62 @@
 // Copyright 2024 yangzheng20003 (@yangzheng20003)
+// Copyright 2026 Dennis Marttinen (@twelho)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #pragma once
 
-#define USB_POWER_EN_PIN                    B1 // USB ENABLE pin
-#define LED_POWER_EN_PIN                    A5 // LED ENABLE pin
-#define HS_BAT_CABLE_PIN                    A7 // USB insertion detection pin
-#define HS_LED_BOOSTING_PIN                 D2 // LED BOOSTING
+/* GPIO pins */
+#define USB_POWER_EN_PIN                    B1  /* USB 5V output enable */
+#define LED_POWER_EN_PIN                    A5  /* LED strip power MOSFET */
+#define LED_BOOST_PIN                       D2  /* LED boost converter enable (off when charging) */
+#define BAT_CABLE_PIN                       A7  /* High when USB cable is connected */
+#define BAT_FULL_PIN                        A15 /* Low when battery is fully charged */
 
-#define BAT_FULL_PIN                        A15
+/* Indicator pool size (max simultaneous blink indicators). */
+#define INDICATOR_COUNT                     16  /* max simultaneous blink indicators */
+#define FADER_POOL_SIZE                     64  /* max per-LED faders (must fit all overlay LEDs) */
 
-#define HS_RGB_INDICATOR_COUNT              99
+/* Connection indicator LED indices.
+ * Mapped to H(USB) J(BT1) K(BT2) L(BT3) ;(BT4) '(BT5) \(2G4) */
+#define LED_INDEX_USB                       58
+#define LED_INDEX_BT1                       59
+#define LED_INDEX_BT2                       60
+#define LED_INDEX_BT3                       61
+#define LED_INDEX_BT4                       62
+#define LED_INDEX_BT5                       63
+#define LED_INDEX_2G4                       64
 
-/* Device Connection RGB Indicator Light Index And Color */
-/* Mapped to H(USB) J(BT1) K(BT2) L(BT3) ;(BT4) '(BT5) \(2G4) */
-#define HS_RGB_BLINK_INDEX_USB              58
-#define HS_RGB_BLINK_INDEX_BT1              59
-#define HS_RGB_BLINK_INDEX_BT2              60
-#define HS_RGB_BLINK_INDEX_BT3              61
-#define HS_RGB_BLINK_INDEX_BT4              62
-#define HS_RGB_BLINK_INDEX_BT5              63
-#define HS_RGB_BLINK_INDEX_2G4              64
-
-#define HS_COLOR_BT1                        RGB_CYAN
-#define HS_COLOR_BT2                        RGB_CYAN
-#define HS_COLOR_BT3                        RGB_CYAN
-#define HS_COLOR_BT4                        RGB_CYAN
-#define HS_COLOR_BT5                        RGB_CYAN
-#define HS_COLOR_2G4                        RGB_GREEN
-#define HS_COLOR_USB                        RGB_WHITE
+/* Connection indicator colors. */
+#define COLOR_BT1                           RGB_CYAN
+#define COLOR_BT2                           RGB_CYAN
+#define COLOR_BT3                           RGB_CYAN
+#define COLOR_BT4                           RGB_CYAN
+#define COLOR_BT5                           RGB_CYAN
+#define COLOR_2G4                           RGB_GREEN
+#define COLOR_USB                           RGB_WHITE
 
 /* Battery */
 #define BATTERY_CAPACITY_LOW                15
 #define BATTERY_CAPACITY_STOP               0
-#define RGB_MATRIX_BAT_INDEX_MAP            {25, 26, 27, 28, 29, 30, 31, 32, 33, 34}
+#define BAT_QUERY_LED_MAP                   {25, 26, 27, 28, 29, 30, 31, 32, 33, 34}
 
-/* Status Indicator Lamp */
-#define HS_MATRIX_BLINK_INDEX_BAT           1
-#define HS_RGB_INDEX_CAPS                   52
+/* Status LED indices */
+#define LED_INDEX_CHARGE                    1
+#define LED_INDEX_CAPS                      52
+
+/* Indicator fading */
+#define INDICATOR_FADE_MS                   200 /* fade duration for all transitions (ms) */
+#define INDICATOR_BOARD_DIM                 50  /* effect engine brightness when indicators active (0-255) */
+
+/* Connection indicator blink counts.
+ * When a device is selected but not yet connected, the indicator LED blinks
+ * this many times.  When the sequence finishes without a connection, the
+ * board fades to black and enters low-power sleep.  If the device connects
+ * mid-sequence the remaining blinks are cancelled immediately.
+ * Pairing mode (long-press) gets a higher count since the user is actively
+ * waiting for the host to discover the keyboard. */
+#define USB_BLINK_COUNT                     6
+#define WLS_BLINK_COUNT                     12
+#define WLS_PAIR_BLINK_COUNT                48
 
 /* UART */
 #define UART_DRIVER                         SD3
@@ -55,17 +74,6 @@
  *   fader drives sleep timing for the "USB without cable" case. */
 #define USB_SUSPEND_WAKEUP_DELAY            200
 #define USB_POWER_DOWN_DELAY                5000
-
-/* Connection indicator blink counts.
- * When a device is selected but not yet connected, the indicator LED blinks
- * this many times.  When the sequence finishes without a connection, the
- * board fades to black and enters low-power sleep.  If the device connects
- * mid-sequence the remaining blinks are cancelled immediately.
- * Pairing mode (long-press) gets a higher count since the user is actively
- * waiting for the host to discover the keyboard. */
-#define HS_USB_BLINK_COUNT                  6
-#define HS_WLS_BLINK_COUNT                  12
-#define HS_WLS_PAIR_BLINK_COUNT             75
 
 /* Mouse Keys — 3-speed constant mode, no acceleration.
  * Default = slow.  LShift on Fn = custom ramped fast mode
@@ -100,12 +108,13 @@
 #define WS2812_SPI_DRIVER  SPIDM2
 #define WS2812_SPI_DIVISOR 32
 
-#define RGB_MATRIX_BAT_VAL      150
-#define IM_BAT_REQ_LEVEL1_VAL   50
-#define IM_BAT_REQ_LEVEL1_COLOR 0x00, RGB_MATRIX_BAT_VAL, 0x00
-#define IM_BAT_REQ_LEVEL2_VAL   30
-#define IM_BAT_REQ_LEVEL2_COLOR 0x00, RGB_MATRIX_BAT_VAL, 0x00
-#define IM_BAT_REQ_LEVEL3_COLOR RGB_MATRIX_BAT_VAL, 0x00, 0x00
+/* Battery query display colors/thresholds. */
+#define BAT_QUERY_BRIGHTNESS    150
+#define BAT_QUERY_LEVEL1_VAL    50
+#define BAT_QUERY_LEVEL1_COLOR  0x00, BAT_QUERY_BRIGHTNESS, 0x00
+#define BAT_QUERY_LEVEL2_VAL    30
+#define BAT_QUERY_LEVEL2_COLOR  0x00, BAT_QUERY_BRIGHTNESS, 0x00
+#define BAT_QUERY_LEVEL3_COLOR  BAT_QUERY_BRIGHTNESS, 0x00, 0x00
 
 /* EEPROM KB datablock layout (eeconfig_*_kb_datablock):
  *   [0 .. 3]   confinfo.raw (devs, last_btdevs, rgb_off)

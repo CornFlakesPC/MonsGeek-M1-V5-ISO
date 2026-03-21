@@ -7,6 +7,8 @@ OPT_DEFS += -DWB32FQ95xC
 DEBOUNCE_TYPE = sym_eager_pk
 
 SRC += indicators/fader.c \
+       indicators/board.c \
        indicators/indicators.c \
+       indicators/charge.c \
        indicators/battery.c \
        indicators/wls_indicator.c

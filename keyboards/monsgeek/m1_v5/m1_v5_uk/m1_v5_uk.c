@@ -1,10 +1,13 @@
 // Copyright 2024 yangzheng20003 (@yangzheng20003)
+// Copyright 2026 Dennis Marttinen (@twelho)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
 #include "eeconfig.h"
 #include "m1_v5_uk.h"
 #include "indicators/indicators.h"
+#include "indicators/board.h"
+#include "indicators/charge.h"
 #include "indicators/battery.h"
 #include "indicators/wls_indicator.h"
 #include "wls/wls.h"
@@ -23,8 +26,8 @@ typedef union {
 confinfo_t confinfo;
 
 // Weak function declaration for user override
-__attribute__((weak)) bool hs_reset_settings_user(void);
-void hs_reset_settings(void);
+__attribute__((weak)) bool reset_settings_user(void);
+void reset_settings(void);
 
 bool     wireless_ready        = false;
 bool     charging_state        = false;
@@ -73,47 +76,40 @@ static uint32_t wireless_deferred_init(uint32_t trigger_time, void *cb_arg) {
 }
 
 void keyboard_post_init_kb(void) {
-#ifdef CONSOLE_ENABLE
-    debug_enable = true;
-#endif
-
     eeconfig_confinfo_init();
 
-    /* Initialize per-LED faders. */
-    led_fader_init(&bat_charge_fader, HS_MATRIX_BLINK_INDEX_BAT);
-    led_fader_init(&caps_fader, HS_RGB_INDEX_CAPS);
+    /* Register per-LED faders in the central pool. */
+    charge_fader = fader_register(LED_INDEX_CHARGE);
+    caps_fader = fader_register(LED_INDEX_CAPS);
+    {
+        uint8_t bat_leds[10] = BAT_QUERY_LED_MAP;
+        for (uint8_t i = 0; i < 10; i++)
+            bat_query_faders[i] = fader_register(bat_leds[i]);
+    }
 
     /* Capture the user's desired brightness. The fader starts at 0
      * and will smoothly bring it up (or keep it dark if rgb_off). */
-    fader_set_board_user_val(confinfo.rgb_off ? 0 : rgb_matrix_get_hsv().v);
-    fader_set_board_current_val(0);
+    board_set_user_val(confinfo.rgb_off ? 0 : rgb_matrix_get_hsv().v);
+    board_set_current_val(0);
     {
         HSV hsv = rgb_matrix_get_hsv();
         rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, 0);
     }
 
     gpio_set_pin_output(LED_POWER_EN_PIN);
-    gpio_set_pin_output(HS_LED_BOOSTING_PIN);
-
-#ifdef MM_BT_DEF_PIN
-    setPinInputHigh(MM_BT_DEF_PIN);
-#endif
-
-#ifdef MM_2G4_DEF_PIN
-    setPinInputHigh(MM_2G4_DEF_PIN);
-#endif
+    gpio_set_pin_output(LED_BOOST_PIN);
 
     gpio_write_pin_low(USB_POWER_EN_PIN);
     gpio_set_pin_output(USB_POWER_EN_PIN);
 
-    setPinInput(HS_BAT_CABLE_PIN);
+    setPinInput(BAT_CABLE_PIN);
 
     setPinInputHigh(BAT_FULL_PIN);
 
     wireless_init();
     wireless_ready = true;
     /* If USB cable is connected at boot, force USB mode. */
-    if (readPin(HS_BAT_CABLE_PIN)) {
+    if (readPin(BAT_CABLE_PIN)) {
         confinfo.devs = DEVS_USB;
     }
     /* Defer the transport switch: protocol_post_init() runs AFTER this
@@ -136,22 +132,19 @@ void suspend_power_down_kb(void) {
     /* Non-blocking: advance the fade-down a bit each call.
      * The main loop still runs during USB suspend, so a keypress
      * triggers wakeup and the fader brings brightness back up. */
-    fader_set_suspending(true);
+    board_set_suspending(true);
 
     /* The frame callback doesn't run during suspend, so drive the board
-     * fader directly.  fader_set_target + fader_update handle timing. */
-    uint32_t now = timer_read32();
-    fader_t *board = fader_get_board();
-    fader_set_target(board, 0, now);
-    fader_update(board, now);
+     * fader directly. */
+    uint8_t board_val = board_update_fader(0, timer_read32());
 
     HSV hsv = rgb_matrix_get_hsv();
-    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board->value);
+    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_val);
     rgb_matrix_update_pwm_buffers();
 
-    if (board->value == 0) {
+    if (board_val == 0) {
         gpio_write_pin_low(LED_POWER_EN_PIN);
-        gpio_write_pin_low(HS_LED_BOOSTING_PIN);
+        gpio_write_pin_low(LED_BOOST_PIN);
     }
 
     suspend_power_down_user();
@@ -159,17 +152,17 @@ void suspend_power_down_kb(void) {
 
 void suspend_wakeup_init_kb(void) {
     /* LED power pins are managed by the frame callback in indicators.c. */
-    fader_set_suspending(false);
+    board_set_suspending(false);
 
     /* Don't reset board_current_val — the fader resumes from wherever
      * the fade-down was interrupted, giving a smooth reversal. */
 
     wireless_devs_change(wireless_get_current_devs(), wireless_get_current_devs(), false);
     suspend_wakeup_init_user();
-    hs_rgb_blink_set_timer(timer_read32());
+    wls_activity_set_timer(timer_read32());
 }
 
-/* Block external sleep timeouts (usb_remote_wakeup, hs_rgb_blink_hook)
+/* Block external sleep timeouts (usb_remote_wakeup, wls_activity_hook)
  * while blink indicators are still running.  The indicator completion
  * callback is the primary sleep trigger — it fires lpwr_set_timeout_manual
  * after the last blink, at which point this hook returns true and the
@@ -207,15 +200,15 @@ bool lpwr_is_allow_timeout(void) {
 }
 
 bool lpwr_is_allow_presleep_hook(void) {
-    if (!fader_is_suspending()) {
+    if (!board_is_suspending()) {
         /* First call: start the fade-down. */
-        fader_set_suspending(true);
-        fader_set_presleep_start(timer_read32());
+        board_set_suspending(true);
+        board_set_presleep_start(timer_read32());
     }
 
     /* If new input arrived since we started fading, abort sleep. */
-    if (last_input_activity_elapsed() < timer_elapsed32(fader_get_presleep_start())) {
-        fader_set_suspending(false);
+    if (last_input_activity_elapsed() < timer_elapsed32(board_get_presleep_start())) {
+        board_set_suspending(false);
         lpwr_set_state(LPWR_NORMAL);
         return false;
     }
@@ -230,78 +223,33 @@ bool lpwr_is_allow_presleep_hook(void) {
     }
 
     /* Wait for all faders to reach zero before allowing sleep. */
-    if (fader_get_board_current_val() > 0) return false;
-    if (!led_fader_is_dark(&bat_charge_fader)) return false;
-    if (!led_fader_is_dark(&caps_fader)) return false;
-    for (uint8_t i = 0; i < 10; i++) {
-        if (bat_query_faders[i].value > 0) return false;
-    }
-    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
-        if (hs_rgb_indicators[i].active && hs_rgb_indicators[i].fader.value > 0) return false;
+    if (board_get_current_val() > 0) return false;
+    for (uint8_t i = 0; i < fader_count(); i++) {
+        if (!fader_is_dark(fader_at(i))) return false;
     }
 
     /* Fade complete — cut power before sleep. */
     gpio_write_pin_low(LED_POWER_EN_PIN);
-    gpio_write_pin_low(HS_LED_BOOSTING_PIN);
+    gpio_write_pin_low(LED_BOOST_PIN);
     return true;
 }
 
 void wireless_post_task(void) {
     if (kb_locked) return;
-    hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
+    wls_activity_hook();
 }
 
 uint32_t wls_process_long_press(uint32_t trigger_time, void *cb_arg) {
     uint16_t keycode = *((uint16_t *)cb_arg);
 
     switch (keycode) {
-        case KC_BT1: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT1, true);
-            }
-
-        } break;
-        case KC_BT2: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT2, true);
-            }
-        } break;
-        case KC_BT3: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT3, true);
-            }
-        } break;
-        case KC_BT4: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT4, true);
-            }
-        } break;
-        case KC_BT5: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_BT5, true);
-            }
-        } break;
-        case KC_2G4: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_2g4) || (mode == hs_wireless) || (mode == hs_none)) {
-                wireless_devs_change(wireless_get_current_devs(), DEVS_2G4, true);
-            }
-        } break;
-        case EE_CLR:
-            break;
-        default:
-            break;
+        case KC_BT1: wireless_devs_change(wireless_get_current_devs(), DEVS_BT1, true); break;
+        case KC_BT2: wireless_devs_change(wireless_get_current_devs(), DEVS_BT2, true); break;
+        case KC_BT3: wireless_devs_change(wireless_get_current_devs(), DEVS_BT3, true); break;
+        case KC_BT4: wireless_devs_change(wireless_get_current_devs(), DEVS_BT4, true); break;
+        case KC_BT5: wireless_devs_change(wireless_get_current_devs(), DEVS_BT5, true); break;
+        case KC_2G4: wireless_devs_change(wireless_get_current_devs(), DEVS_2G4, true); break;
+        default: break;
     }
 
     return 0;
@@ -332,67 +280,17 @@ bool process_record_wls(uint16_t keycode, keyrecord_t *record) {
         } while (false)
 
     switch (keycode) {
-        case KC_BT1: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT1);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
-
-        } break;
-        case KC_BT2: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT2);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
-        } break;
-        case KC_BT3: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT3);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
-        } break;
-        case KC_BT4: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT4);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
-        } break;
-        case KC_BT5: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_bt) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_BT5);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
-        } break;
-        case KC_2G4: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_2g4) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_2G4);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
-        } break;
-        case KC_USB: {
-            uint8_t mode = confinfo.devs;
-            hs_modeio_detection(true, &mode, confinfo.last_btdevs);
-            if ((mode == hs_2g4) || (mode == hs_wireless) || (mode == hs_none)) {
-                WLS_KEYCODE_EXEC(DEVS_USB);
-                hs_rgb_blink_set_timer(timer_read32());
-            }
-        } break;
-        default:
-            return true;
+        case KC_BT1: WLS_KEYCODE_EXEC(DEVS_BT1); break;
+        case KC_BT2: WLS_KEYCODE_EXEC(DEVS_BT2); break;
+        case KC_BT3: WLS_KEYCODE_EXEC(DEVS_BT3); break;
+        case KC_BT4: WLS_KEYCODE_EXEC(DEVS_BT4); break;
+        case KC_BT5: WLS_KEYCODE_EXEC(DEVS_BT5); break;
+        case KC_2G4: WLS_KEYCODE_EXEC(DEVS_2G4); break;
+        case KC_USB: WLS_KEYCODE_EXEC(DEVS_USB); break;
+        default:     return true;
     }
 
+    wls_activity_set_timer(timer_read32());
     return false;
 }
 
@@ -405,7 +303,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
     }
 
     if (*md_getp_state() == MD_STATE_CONNECTED) {
-        hs_rgb_blink_set_timer(timer_read32());
+        wls_activity_set_timer(timer_read32());
     }
 
     if (!process_record_user(keycode, record)) {
@@ -425,15 +323,15 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 if (!confinfo.rgb_off) {
                     confinfo.rgb_off = 1;
-                    fader_set_board_user_val(0);
+                    board_set_user_val(0);
                 } else {
                     confinfo.rgb_off = 0;
                     rgb_matrix_reload_from_eeprom();
-                    fader_set_board_user_val(rgb_matrix_get_hsv().v);
+                    board_set_user_val(rgb_matrix_get_hsv().v);
                     /* Suppress flash: keep runtime at fader's current position
                      * so the fade-up is smooth from where we are. */
                     HSV hsv = rgb_matrix_get_hsv();
-                    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, fader_get_board_current_val());
+                    rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_get_current_val());
                 }
                 eeconfig_confinfo_update(confinfo.raw);
             }
@@ -444,9 +342,9 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
          * The fader smoothly converges runtime val — no flash. */
         case RM_VALU: {
             if (record->event.pressed && !confinfo.rgb_off) {
-                uint8_t v = fader_get_board_user_val();
+                uint8_t v = board_get_user_val();
                 v = (v > 255 - RGB_MATRIX_VAL_STEP) ? 255 : v + RGB_MATRIX_VAL_STEP;
-                fader_set_board_user_val(v);
+                board_set_user_val(v);
                 HSV hsv = rgb_matrix_get_hsv();
                 rgb_matrix_sethsv(hsv.h, hsv.s, v);
             }
@@ -455,9 +353,9 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 
         case RM_VALD: {
             if (record->event.pressed && !confinfo.rgb_off) {
-                uint8_t v = fader_get_board_user_val();
+                uint8_t v = board_get_user_val();
                 v = (v < RGB_MATRIX_VAL_STEP) ? 0 : v - RGB_MATRIX_VAL_STEP;
-                fader_set_board_user_val(v);
+                board_set_user_val(v);
                 HSV hsv = rgb_matrix_get_hsv();
                 rgb_matrix_sethsv(hsv.h, hsv.s, v);
             }
@@ -466,20 +364,19 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
 
         case QK_BOOT: {
             if (record->event.pressed) {
-                dprintf("into boot!!!\r\n");
                 eeconfig_disable();
                 bootloader_jump();
             }
         } break;
 
-        case HS_BATQ: {
+        case KC_BATQ: {
             rk_bat_req_flag = record->event.pressed;
             return false;
         } break;
 
         case EE_CLR: {
             if (record->event.pressed) {
-                hs_reset_settings();
+                reset_settings();
             }
             return false;
         } break;
@@ -506,33 +403,33 @@ void matrix_scan_kb(void) {
      * devctrl commands, and we don't want activity to delay sleep. */
     if (!wireless_ready || kb_locked) return;
 
-    static uint32_t hs_current_time = 0;
-    uint8_t hs_now_mode;
+    static uint32_t charge_poll_time = 0;
+    uint8_t charge_cmd;
 
     {
         bool was_charging = charging_state;
-        charging_state = readPin(HS_BAT_CABLE_PIN);
+        charging_state = readPin(BAT_CABLE_PIN);
 
         /* Detect USB cable removal: force DISCONNECTED state so the
          * connection indicator starts blinking (like BT disconnect). */
         if (was_charging && !charging_state && wireless_get_current_devs() == DEVS_USB) {
             *md_getp_state() = MD_STATE_DISCONNECTED;
-            hs_rgb_blink_set_timer(0x00);
+            wls_activity_set_timer(0x00);
         }
     }
     bat_full_flag = readPin(BAT_FULL_PIN);
 
     if (charging_state && bat_full_flag) {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
+        charge_cmd = MD_SND_CMD_DEVCTRL_CHARGING_DONE;
     } else if (charging_state) {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING;
+        charge_cmd = MD_SND_CMD_DEVCTRL_CHARGING;
     } else {
-        hs_now_mode = MD_SND_CMD_DEVCTRL_CHARGING_STOP;
+        charge_cmd = MD_SND_CMD_DEVCTRL_CHARGING_STOP;
     }
 
-    if (!hs_current_time || timer_elapsed32(hs_current_time) > 1000) {
-        hs_current_time = timer_read32();
-        md_send_devctrl(hs_now_mode);
+    if (!charge_poll_time || timer_elapsed32(charge_poll_time) > 1000) {
+        charge_poll_time = timer_read32();
+        md_send_devctrl(charge_cmd);
         md_send_devctrl(MD_SND_CMD_DEVCTRL_INQVOL);
     }
 
@@ -548,60 +445,60 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
 
     uint8_t blinks;
     if (new_devs == DEVS_USB)
-        blinks = HS_USB_BLINK_COUNT;
+        blinks = USB_BLINK_COUNT;
     else if (reset)
-        blinks = HS_WLS_PAIR_BLINK_COUNT;
+        blinks = WLS_PAIR_BLINK_COUNT;
     else
-        blinks = HS_WLS_BLINK_COUNT;
+        blinks = WLS_BLINK_COUNT;
 
     switch (new_devs) {
         case DEVS_USB: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_COLOR_USB}, 200, blinks);
+                wls_indicator_set(LED_INDEX_USB, (RGB){COLOR_USB}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_USB, (RGB){HS_COLOR_USB}, 500, blinks);
+                wls_indicator_set(LED_INDEX_USB, (RGB){COLOR_USB}, 500, blinks);
             }
         } break;
         case DEVS_BT1: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_COLOR_BT1}, 200, blinks);
+                wls_indicator_set(LED_INDEX_BT1, (RGB){COLOR_BT1}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT1, (RGB){HS_COLOR_BT1}, 500, blinks);
+                wls_indicator_set(LED_INDEX_BT1, (RGB){COLOR_BT1}, 500, blinks);
             }
         } break;
         case DEVS_BT2: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_COLOR_BT2}, 200, blinks);
+                wls_indicator_set(LED_INDEX_BT2, (RGB){COLOR_BT2}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT2, (RGB){HS_COLOR_BT2}, 500, blinks);
+                wls_indicator_set(LED_INDEX_BT2, (RGB){COLOR_BT2}, 500, blinks);
             }
         } break;
         case DEVS_BT3: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_COLOR_BT3}, 200, blinks);
+                wls_indicator_set(LED_INDEX_BT3, (RGB){COLOR_BT3}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT3, (RGB){HS_COLOR_BT3}, 500, blinks);
+                wls_indicator_set(LED_INDEX_BT3, (RGB){COLOR_BT3}, 500, blinks);
             }
         } break;
         case DEVS_BT4: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT4, (RGB){HS_COLOR_BT4}, 200, blinks);
+                wls_indicator_set(LED_INDEX_BT4, (RGB){COLOR_BT4}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT4, (RGB){HS_COLOR_BT4}, 500, blinks);
+                wls_indicator_set(LED_INDEX_BT4, (RGB){COLOR_BT4}, 500, blinks);
             }
         } break;
         case DEVS_BT5: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT5, (RGB){HS_COLOR_BT5}, 200, blinks);
+                wls_indicator_set(LED_INDEX_BT5, (RGB){COLOR_BT5}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_BT5, (RGB){HS_COLOR_BT5}, 500, blinks);
+                wls_indicator_set(LED_INDEX_BT5, (RGB){COLOR_BT5}, 500, blinks);
             }
         } break;
         case DEVS_2G4: {
             if (reset) {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_COLOR_2G4}, 200, blinks);
+                wls_indicator_set(LED_INDEX_2G4, (RGB){COLOR_2G4}, 200, blinks);
             } else {
-                rgb_matrix_wls_indicator_set(HS_RGB_BLINK_INDEX_2G4, (RGB){HS_COLOR_2G4}, 500, blinks);
+                wls_indicator_set(LED_INDEX_2G4, (RGB){COLOR_2G4}, 500, blinks);
             }
         } break;
         default:
@@ -609,21 +506,21 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
     }
 }
 
-__attribute__((weak)) bool hs_reset_settings_user(void) {
+__attribute__((weak)) bool reset_settings_user(void) {
     // Default implementation - can be overridden in keymap
     return true;
 }
 
-void hs_reset_settings(void) {
+void reset_settings(void) {
     enable_bat_indicators = false;
     eeconfig_init();
     eeconfig_update_rgb_matrix_default();
     eeconfig_read_keymap(&keymap_config);
 
-    if (hs_reset_settings_user() != true) {
+    if (reset_settings_user() != true) {
         return;
     }
-    hs_rgb_blink_set_timer(timer_read32());
+    wls_activity_set_timer(timer_read32());
     keyboard_post_init_kb();
 }
 
@@ -634,11 +531,11 @@ void lpwr_wakeup_hook(void) {
         return;
     }
 
-    hs_mode_scan(false, confinfo.devs, confinfo.last_btdevs);
+    wls_activity_hook();
 
     /* Reset fader for smooth fade-up from black. */
-    fader_set_suspending(false);
-    fader_set_board_current_val(0);
+    board_set_suspending(false);
+    board_set_current_val(0);
 
     /* LED power pins are managed by the frame callback in indicators.c. */
 }
@@ -649,7 +546,7 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
     }
 
     if (enable_bat_indicators) {
-        bat_indicators();
+        charge_update();
         bat_indicator_cnt = timer_read32();
     }
 
@@ -660,8 +557,10 @@ bool rgb_matrix_indicators_advanced_kb(uint8_t led_min, uint8_t led_max) {
         }
     }
 
-    rgb_matrix_hs_indicator();
-
+    /* bat_query_update must run before indicator_frame so the battery
+     * bar targets are set before fader_update() runs on them. */
     bat_query_update();
+
+    indicator_frame();
     return true;
 }

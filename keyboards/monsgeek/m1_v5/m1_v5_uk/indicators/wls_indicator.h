@@ -6,4 +6,4 @@
 #include "quantum.h"
 
 /* Set a wireless connection indicator (with sleep-trigger callback). */
-void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
+void wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);

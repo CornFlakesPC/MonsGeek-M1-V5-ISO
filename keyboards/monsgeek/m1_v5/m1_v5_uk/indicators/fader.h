@@ -7,82 +7,67 @@
 #include <stdbool.h>
 #include "color.h"  /* RGB type */
 
-/* Every fade takes exactly this long, regardless of distance. */
-#define INDICATOR_FADE_MS   200
-/* Board brightness fraction when indicators are active (0-255 scale). */
-#define INDICATOR_BOARD_DIM 50
+/* Set INDICATOR_FADE_MS in config.h. */
 
-/* Constant-time fader.  Any transition from any value to any other value
- * takes exactly INDICATOR_FADE_MS.  When the target changes, the current
- * position becomes the origin and the fade restarts from there. */
+/* Priority levels for the per-LED target stack (lowest → highest). */
+#define FADER_LEVEL_STATUS    0   /* persistent state: caps lock, charging, battery bar */
+#define FADER_LEVEL_OVERLAY   1   /* Fn layer highlights (Fn+Ctrl, Fn+Alt) */
+#define FADER_LEVEL_INDICATOR 2   /* blink indicators: connection, toggle feedback, XTRA */
+#define FADER_NUM_LEVELS      3
+
+/* Per-LED fader with prioritized RGB target stack.  Targets can be set
+ * freely at any time; the fader detects changes and starts a new fade
+ * when fader_update() is called.  This means multiple fader_set() calls
+ * within a frame only matter in their final state — intermediate
+ * oscillations (e.g. clear→set) are invisible. */
 typedef struct {
-    uint8_t  value;       // current output
-    uint8_t  target;      // desired output
-    uint8_t  origin;      // value when the current fade started
-    uint32_t start_time;  // timestamp when target last changed
+    uint8_t  led;                          /* RGB matrix LED index */
+    RGB      current;                      /* interpolated color   */
+    RGB      origin;                       /* color when fade started */
+    RGB      active;                       /* cached active target from last update */
+    RGB      targets[FADER_NUM_LEVELS];    /* priority stack, 0=lowest */
+    uint8_t  min_level;                    /* ignore levels below this */
+    uint32_t start_time;                   /* when active target last changed */
 } fader_t;
 
-/* Set a new target.  If the target actually changed, records the current
- * position as the origin and starts a new fade from `now`. */
-void fader_set_target(fader_t *f, uint8_t target, uint32_t now);
+/* Set a color target at the given priority level.  Takes effect at the
+ * next fader_update() call — no immediate side effects. */
+void fader_set(fader_t *f, uint8_t level, RGB color);
 
-/* Advance the fader.  Linearly interpolates between origin and target
- * over INDICATOR_FADE_MS.  Call once per frame with the current time. */
-void fader_update(fader_t *f, uint32_t now);
-
-/* Snap the fader to a value immediately (no fade). */
-void fader_snap(fader_t *f, uint8_t value);
-
-/* ------------------------------------------------------------------ */
-/* Per-LED fader with prioritized RGB target stack.                    */
-/* ------------------------------------------------------------------ */
-
-#define LED_FADER_NUM_LEVELS 3  /* 0=status, 1=layer, 2=blink */
-
-typedef struct {
-    uint8_t  led;                              /* RGB matrix LED index */
-    RGB      current;                          /* interpolated color   */
-    RGB      origin;                           /* color when fade started */
-    RGB      targets[LED_FADER_NUM_LEVELS];    /* priority stack, 0=lowest */
-    uint8_t  min_level;                        /* ignore levels below this */
-    uint32_t start_time;                       /* when active target last changed */
-} led_fader_t;
-
-/* Set a color target at the given priority level.  If this changes the
- * active target, the fade restarts from the current color. */
-void led_fader_set(led_fader_t *f, uint8_t level, RGB color, uint32_t now);
+/* Set min_level (ignore levels below this).  Takes effect at the next
+ * fader_update() call. */
+void fader_set_min_level(fader_t *f, uint8_t level);
 
 /* Return the highest non-black target at or above min_level,
  * or {0,0,0} if none. */
-RGB led_fader_active_target(const led_fader_t *f);
+RGB fader_active_target(const fader_t *f);
 
-/* Advance interpolation toward the active target.  Call once per frame. */
-void led_fader_update(led_fader_t *f, uint32_t now);
+/* Advance interpolation toward the active target.  Detects target
+ * changes since the last update and starts a new fade if needed.
+ * Call once per frame. */
+void fader_update(fader_t *f, uint32_t now);
 
 /* True when current == active target (fade complete). */
-bool led_fader_is_done(const led_fader_t *f);
+bool fader_is_done(const fader_t *f);
 
 /* True when all targets are black AND current is black. */
-bool led_fader_is_dark(const led_fader_t *f);
+bool fader_is_dark(const fader_t *f);
 
 /* Snap current to active target immediately (no fade). */
-void led_fader_snap(led_fader_t *f);
+void fader_snap(fader_t *f);
 
-/* Set min_level.  If this changes the active target, the fade restarts. */
-void led_fader_set_min_level(led_fader_t *f, uint8_t level, uint32_t now);
+/* Initialize a fader for a specific LED index (zero-fills everything). */
+void fader_init(fader_t *f, uint8_t led);
 
-/* Convenience: initialize a fader for a specific LED index. */
-void led_fader_init(led_fader_t *f, uint8_t led);
+/* ------------------------------------------------------------------ */
+/* Fader registry — one fader per LED, allocated from a static pool.  */
+/* ------------------------------------------------------------------ */
 
-/* Board brightness fader — read/write accessors.
- * board_user_val: the user's desired brightness (set by keys / init)
- * suspending:     when true, all targets are driven to zero */
-uint8_t  fader_get_board_user_val(void);
-void     fader_set_board_user_val(uint8_t val);
-fader_t *fader_get_board(void);
-uint8_t  fader_get_board_current_val(void);
-void     fader_set_board_current_val(uint8_t val);
-bool     fader_is_suspending(void);
-void     fader_set_suspending(bool s);
-uint32_t fader_get_presleep_start(void);
-void     fader_set_presleep_start(uint32_t t);
+/* Set FADER_POOL_SIZE in config.h. */
+
+/* Get or create a fader for the given LED index. */
+fader_t *fader_register(uint8_t led);
+
+/* Pool iteration (for unified painting and sleep checks). */
+uint8_t  fader_count(void);
+fader_t *fader_at(uint8_t idx);

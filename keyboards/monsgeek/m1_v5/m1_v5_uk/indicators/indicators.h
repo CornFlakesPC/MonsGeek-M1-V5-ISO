@@ -11,25 +11,25 @@ typedef struct {
     uint32_t timer;
     uint32_t interval;
     uint32_t times;
-    uint8_t index;
+    fader_t *fader;
     RGB rgb;
-    fader_t fader;
     void (*blink_cb)(uint8_t);
-} hs_rgb_indicator_t;
+} indicator_t;
 
-extern hs_rgb_indicator_t hs_rgb_indicators[HS_RGB_INDICATOR_COUNT];
+extern indicator_t indicators[INDICATOR_COUNT];
 
-/* Caps lock per-LED fader: level 0=caps white, level 1=layer overlay. */
-extern led_fader_t caps_fader;
+/* Caps lock per-LED fader: FADER_LEVEL_STATUS=caps white,
+ * FADER_LEVEL_OVERLAY=layer color, FADER_LEVEL_INDICATOR=blink. */
+extern fader_t *caps_fader;
 
 /* Set a generic indicator (no completion callback). */
-void rgb_matrix_hs_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
+void indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
 
 /* Set an indicator with a completion callback. */
-void hs_indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t));
+void indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t));
 
 /* Check whether an indicator is currently active on a given LED index. */
-bool hs_indicator_active_for_index(uint8_t index);
+bool indicator_active_for_led(uint8_t index);
 
 /* Returns true if any indicator (blink or persistent) is active. */
 bool indicators_any_active(void);
@@ -56,4 +56,4 @@ bool indicators_is_connected(void);
 bool indicators_leds_needed(void);
 
 /* Master frame callback — call once per RGB matrix frame. */
-void rgb_matrix_hs_indicator(void);
+void indicator_frame(void);

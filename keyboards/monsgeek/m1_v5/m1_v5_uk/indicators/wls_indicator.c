@@ -18,26 +18,26 @@ static void wls_indicator_blink_cb(uint8_t idx) {
     }
 }
 
-void rgb_matrix_wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
-    for (int i = 0; i < HS_RGB_INDICATOR_COUNT; i++) {
-        if (!hs_rgb_indicators[i].active || hs_rgb_indicators[i].blink_cb != wls_indicator_blink_cb)
+void wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
+    for (int i = 0; i < INDICATOR_COUNT; i++) {
+        if (!indicators[i].active || indicators[i].blink_cb != wls_indicator_blink_cb)
             continue;
 
-        if (hs_rgb_indicators[i].index == index) {
+        if (indicators[i].fader->led == index) {
             /* Same device — only skip if the interval matches.  A different
              * interval means a mode change (e.g. normal → pairing), which
              * needs to restart the indicator with faster blinks. */
-            if (hs_rgb_indicators[i].interval == interval)
+            if (indicators[i].interval == interval)
                 return;
-            hs_rgb_indicators[i].times    = 0;
-            hs_rgb_indicators[i].blink_cb = NULL;
+            indicators[i].times    = 0;
+            indicators[i].blink_cb = NULL;
             break;
         }
 
         /* Different device — fade the old indicator out smoothly.
          * Clear blink_cb so it doesn't fire the sleep trigger. */
-        hs_rgb_indicators[i].times    = 0;
-        hs_rgb_indicators[i].blink_cb = NULL;
+        indicators[i].times    = 0;
+        indicators[i].blink_cb = NULL;
     }
-    hs_indicator_set_internal(index, rgb, interval, times, wls_indicator_blink_cb);
+    indicator_set_internal(index, rgb, interval, times, wls_indicator_blink_cb);
 }

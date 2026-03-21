@@ -6,7 +6,7 @@
     "bootmagic": {
         "matrix": [0, 0]
     },
-    "debounce": 5,
+    "debounce": 8,
     "diode_direction": "ROW2COL",
     "host": {
         "default": {
@@ -64,7 +64,7 @@
             "key": "KC_USB"
         },
         {
-            "key": "HS_BATQ"
+            "key": "KC_BATQ"
         }
     ],
     "matrix_pins": {
