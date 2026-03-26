@@ -26,17 +26,21 @@ void wls_activity_reset(void) {
     idle_timer = timer_read32();
 }
 
-void wls_activity_hook(void) {
+void wls_activity_hook(bool override) {
     bool connected = wireless_is_connected();
 
     /* Detect connection state transitions.  Uses the unified
      * wireless_is_connected() which works for both USB (cable+host)
-     * and wireless (module reports) — no more hacking md_getp_state. */
-    if (connected != last_connected) {
+     * and wireless (module reports) — no more hacking md_getp_state.
+     * Additionally, unconditionally run the state transition logic
+     * if override is set. */
+    if (connected != last_connected || override) {
         last_connected = connected;
 
         if (!connected) {
             disconnect_timer = timer_read32();
+            idle_timer = 0;
+
             /* Start the connection indicator for asynchronous disconnects
              * (cable removal, module UART report, etc.).
              * wireless_devs_change_kb handles user-initiated device
@@ -52,16 +56,12 @@ void wls_activity_hook(void) {
     }
 
     /* Timeout checks — each fires sleep exactly once. */
-    if (!connected) {
-        if (disconnect_timer && timer_elapsed32(disconnect_timer) >= WLS_DISCONNECT_TIMEOUT) {
-            disconnect_timer = 0;
-            sleep_request();
-        }
-    } else {
-        if (idle_timer && timer_elapsed32(idle_timer) >= WLS_IDLE_TIMEOUT) {
-            idle_timer = 0;
-            sleep_request();
-        }
+    if (disconnect_timer && timer_elapsed32(disconnect_timer) >= WLS_DISCONNECT_TIMEOUT) {
+        disconnect_timer = 0;
+        sleep_request();
+    } else if (idle_timer && timer_elapsed32(idle_timer) >= WLS_IDLE_TIMEOUT) {
+        idle_timer = 0;
+        sleep_request();
     }
 }
 
@@ -141,8 +141,8 @@ void sleep_board_wakeup(void) {
         return;
     }
 
-    /* Kick the activity tracker so it doesn't immediately re-sleep. */
-    wls_activity_hook();
+    /* Kick the activity tracker to re-connect. */
+    wls_activity_hook(true);
 
     /* Reset for smooth fade-up from black. */
     board_set_suspending(false);

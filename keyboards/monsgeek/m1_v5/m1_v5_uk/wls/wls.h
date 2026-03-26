@@ -17,8 +17,11 @@
 #define WLS_IDLE_TIMEOUT        (30 * 1000)
 
 /* Called from wireless_post_task every main loop iteration.
- * Tracks wireless module state transitions and timeouts. */
-void wls_activity_hook(void);
+ * Tracks wireless module state transitions and timeouts.
+ * The override can be used to run the transition logic even
+ * without a state transition, which is useful when waking up
+ * from sleep. */
+void wls_activity_hook(bool override);
 
 /* Reset the idle timer (call on key press / user activity). */
 void wls_activity_reset(void);

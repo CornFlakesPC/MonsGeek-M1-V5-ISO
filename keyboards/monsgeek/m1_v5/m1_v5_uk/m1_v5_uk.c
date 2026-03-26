@@ -158,7 +158,7 @@ void suspend_wakeup_init_kb(void) {
 }
 
 void wireless_post_task(void) {
-    wls_activity_hook();
+    wls_activity_hook(false);
 }
 
 uint32_t wls_process_long_press(uint32_t trigger_time, void *cb_arg) {
