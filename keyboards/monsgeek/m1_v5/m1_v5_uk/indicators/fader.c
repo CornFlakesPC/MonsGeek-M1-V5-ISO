@@ -4,11 +4,11 @@
 #include <string.h>
 #include "fader.h"
 
-static inline bool rgb_eq(RGB a, RGB b) {
+static inline bool rgb_eq(rgb_t a, rgb_t b) {
     return a.r == b.r && a.g == b.g && a.b == b.b;
 }
 
-static inline bool rgb_is_black(RGB c) {
+static inline bool rgb_is_black(rgb_t c) {
     return !(c.r | c.g | c.b);
 }
 
@@ -18,15 +18,15 @@ static uint8_t interp_channel(uint8_t origin, uint8_t target, uint32_t elapsed) 
     return origin + (target - origin) * (int32_t)elapsed / INDICATOR_FADE_MS;
 }
 
-RGB fader_active_target(const fader_t *f) {
+rgb_t fader_active_target(const fader_t *f) {
     for (int8_t i = FADER_NUM_LEVELS - 1; i >= f->min_level; i--) {
         if (!rgb_is_black(f->targets[i]))
             return f->targets[i];
     }
-    return (RGB){0, 0, 0};
+    return (rgb_t){0, 0, 0};
 }
 
-void fader_set(fader_t *f, uint8_t level, RGB color) {
+void fader_set(fader_t *f, uint8_t level, rgb_t color) {
     if (level >= FADER_NUM_LEVELS) return;
     f->targets[level] = color;
 }
@@ -37,7 +37,7 @@ void fader_set_min_level(fader_t *f, uint8_t level) {
 }
 
 void fader_update(fader_t *f, uint32_t now) {
-    RGB target = fader_active_target(f);
+    rgb_t target = fader_active_target(f);
 
     /* Detect target change since last update — restart fade. */
     if (!rgb_eq(target, f->active)) {
@@ -67,7 +67,7 @@ bool fader_is_dark(const fader_t *f) {
 }
 
 void fader_snap(fader_t *f) {
-    RGB target = fader_active_target(f);
+    rgb_t target = fader_active_target(f);
     f->current = target;
     f->origin  = target;
     f->active  = target;

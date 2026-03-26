@@ -30,18 +30,18 @@ void charge_update(void) {
      * as a wired USB keyboard (DIP middle or USB profile connected). */
     extern bool dip_usb_only;
     bool usb_connected = (wireless_get_current_devs() == DEVS_USB) && wireless_is_connected();
-    RGB color = {0, 0, 0};
+    rgb_t color = {0, 0, 0};
     if (charging_state && !latched_full) {
-        color = (RGB){0xFF, 0xFF, 0x00};
+        color = (rgb_t){0xFF, 0xFF, 0x00};
     } else if (charging_state && latched_full && !dip_usb_only && !usb_connected) {
-        color = (RGB){0x00, 0xFF, 0x00};
+        color = (rgb_t){0x00, 0xFF, 0x00};
     }
     fader_set(charge_fader, FADER_LEVEL_STATUS, color);
 
     /* Low-battery warning: red blink on the charge LED. */
     if (!charging_state && *md_getp_bat() <= BATTERY_CAPACITY_LOW) {
         if (!indicator_active_for_led(LED_INDEX_CHARGE))
-            indicator_set(LED_INDEX_CHARGE, (RGB){0xFF, 0x00, 0x00}, 250, 1);
+            indicator_set(LED_INDEX_CHARGE, (rgb_t){0xFF, 0x00, 0x00}, 250, 1);
 
         /* Force sleep after 60s at 0% to protect the battery from
          * deep discharge.  The timer starts when we first see 0%. */

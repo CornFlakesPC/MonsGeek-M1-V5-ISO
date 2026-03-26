@@ -15,8 +15,8 @@ fader_t *bat_query_faders[10];
 extern bool rk_bat_req_flag;
 
 /* Scale an RGB color by a fraction (0-255). */
-static RGB rgb_scale(RGB color, uint8_t frac) {
-    return (RGB){
+static rgb_t rgb_scale(rgb_t color, uint8_t frac) {
+    return (rgb_t){
         (uint16_t)color.r * frac / 255,
         (uint16_t)color.g * frac / 255,
         (uint16_t)color.b * frac / 255,
@@ -28,13 +28,13 @@ void bat_query_update(void) {
         uint8_t bat = *md_getp_bat();
 
         /* Pick bar color based on battery level thresholds. */
-        RGB color;
+        rgb_t color;
         if (bat >= BAT_QUERY_LEVEL1_VAL) {
-            color = (RGB){BAT_QUERY_LEVEL1_COLOR};
+            color = (rgb_t){BAT_QUERY_LEVEL1_COLOR};
         } else if (bat >= BAT_QUERY_LEVEL2_VAL) {
-            color = (RGB){BAT_QUERY_LEVEL2_COLOR};
+            color = (rgb_t){BAT_QUERY_LEVEL2_COLOR};
         } else {
-            color = (RGB){BAT_QUERY_LEVEL3_COLOR};
+            color = (rgb_t){BAT_QUERY_LEVEL3_COLOR};
         }
 
         /* Each segment covers 10%.  Full segments get the full color;
@@ -42,11 +42,11 @@ void bat_query_update(void) {
         for (uint8_t i = 0; i < 10; i++) {
             uint8_t lo = i * 10;
             uint8_t hi = lo + 10;
-            RGB target;
+            rgb_t target;
             if (bat >= hi) {
                 target = color;
             } else if (bat <= lo) {
-                target = (RGB){0, 0, 0};
+                target = (rgb_t){0, 0, 0};
             } else {
                 target = rgb_scale(color, (uint16_t)(bat - lo) * 255 / 10);
             }
@@ -55,7 +55,7 @@ void bat_query_update(void) {
     } else {
         /* Not requested or suppressed by indicators — fade out. */
         for (uint8_t i = 0; i < 10; i++) {
-            fader_set(bat_query_faders[i], FADER_LEVEL_OVERLAY, (RGB){0, 0, 0});
+            fader_set(bat_query_faders[i], FADER_LEVEL_OVERLAY, (rgb_t){0, 0, 0});
         }
     }
 }

@@ -89,7 +89,7 @@ void keyboard_post_init_kb(void) {
     board_set_user_val(confinfo.rgb_off ? 0 : rgb_matrix_get_hsv().v);
     board_set_current_val(0);
     {
-        HSV hsv = rgb_matrix_get_hsv();
+        hsv_t hsv = rgb_matrix_get_hsv();
         rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, 0);
     }
 
@@ -134,7 +134,7 @@ void suspend_power_down_kb(void) {
      * fader directly. */
     uint8_t board_val = board_update_fader(0, timer_read32());
 
-    HSV hsv = rgb_matrix_get_hsv();
+    hsv_t hsv = rgb_matrix_get_hsv();
     rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_val);
     rgb_matrix_update_pwm_buffers();
 
@@ -257,7 +257,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
                     board_set_user_val(rgb_matrix_get_hsv().v);
                     /* Suppress flash: keep runtime at fader's current position
                      * so the fade-up is smooth from where we are. */
-                    HSV hsv = rgb_matrix_get_hsv();
+                    hsv_t hsv = rgb_matrix_get_hsv();
                     rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_get_current_val());
                 }
                 eeconfig_confinfo_update(confinfo.raw);
@@ -272,7 +272,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
                 uint8_t v = board_get_user_val();
                 v = (v > 255 - RGB_MATRIX_VAL_STEP) ? 255 : v + RGB_MATRIX_VAL_STEP;
                 board_set_user_val(v);
-                HSV hsv = rgb_matrix_get_hsv();
+                hsv_t hsv = rgb_matrix_get_hsv();
                 rgb_matrix_sethsv(hsv.h, hsv.s, v);
             }
             return false;
@@ -283,7 +283,7 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
                 uint8_t v = board_get_user_val();
                 v = (v < RGB_MATRIX_VAL_STEP) ? 0 : v - RGB_MATRIX_VAL_STEP;
                 board_set_user_val(v);
-                HSV hsv = rgb_matrix_get_hsv();
+                hsv_t hsv = rgb_matrix_get_hsv();
                 rgb_matrix_sethsv(hsv.h, hsv.s, v);
             }
             return false;
@@ -380,7 +380,7 @@ void wireless_devs_change_kb(uint8_t old_devs, uint8_t new_devs, bool reset) {
         [DEVS_BT4] = LED_INDEX_BT4, [DEVS_BT5] = LED_INDEX_BT5,
         [DEVS_2G4] = LED_INDEX_2G4,
     };
-    static const RGB color_map[] = {
+    static const rgb_t color_map[] = {
         [DEVS_USB] = {COLOR_USB}, [DEVS_BT1] = {COLOR_BT1},
         [DEVS_BT2] = {COLOR_BT2}, [DEVS_BT3] = {COLOR_BT3},
         [DEVS_BT4] = {COLOR_BT4}, [DEVS_BT5] = {COLOR_BT5},

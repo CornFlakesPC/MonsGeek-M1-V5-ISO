@@ -30,14 +30,14 @@ bool indicators_leds_needed(void) {
     return false;
 }
 
-void indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t)) {
+void indicator_set_internal(uint8_t index, rgb_t rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t)) {
     /* Cancel any existing indicator on the same LED and clear its
      * fader target so the new indicator can snap to its color. */
     for (int i = 0; i < INDICATOR_COUNT; i++) {
         if (indicators[i].active && indicators[i].fader->led == index) {
             indicators[i].active = false;
             indicators[i].timer  = 0;
-            fader_set(indicators[i].fader, FADER_LEVEL_INDICATOR, (RGB){0, 0, 0});
+            fader_set(indicators[i].fader, FADER_LEVEL_INDICATOR, (rgb_t){0, 0, 0});
         }
     }
 
@@ -52,6 +52,7 @@ void indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t t
             indicators[i].fader    = f;
             indicators[i].rgb      = rgb;
             indicators[i].blink_cb = cb;
+
             /* Blink indicators snap to full brightness immediately so
              * the first visible transition is a fade DOWN.  Persistent
              * indicators (interval=0) fade in normally. */
@@ -59,12 +60,13 @@ void indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t t
                 fader_set(f, FADER_LEVEL_INDICATOR, rgb);
                 fader_snap(f);
             }
+
             break;
         }
     }
 }
 
-void indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
+void indicator_set(uint8_t index, rgb_t rgb, uint32_t interval, uint8_t times) {
     indicator_set_internal(index, rgb, interval, times, NULL);
 }
 
@@ -91,14 +93,14 @@ bool indicators_any_blink_active(void) {
     return false;
 }
 
-void indicators_set_layer_key(uint8_t led, RGB color) {
+void indicators_set_layer_key(uint8_t led, rgb_t color) {
     if (led >= RGB_MATRIX_LED_COUNT) return;
     fader_set(fader_register(led), FADER_LEVEL_OVERLAY, color);
 }
 
 void indicators_clear_layer(void) {
     for (uint8_t i = 0; i < fader_count(); i++)
-        fader_set(fader_at(i), FADER_LEVEL_OVERLAY, (RGB){0, 0, 0});
+        fader_set(fader_at(i), FADER_LEVEL_OVERLAY, (rgb_t){0, 0, 0});
 }
 
 void indicators_show_layer(void) {
@@ -124,7 +126,7 @@ void indicator_frame(void) {
         for (uint8_t i = 0; i < fader_count(); i++) {
             fader_t *f = fader_at(i);
             for (uint8_t lvl = 0; lvl < FADER_NUM_LEVELS; lvl++)
-                fader_set(f, lvl, (RGB){0, 0, 0});
+                fader_set(f, lvl, (rgb_t){0, 0, 0});
         }
         for (int i = 0; i < INDICATOR_COUNT; i++) {
             if (indicators[i].active) indicators[i].times = 0;
@@ -165,7 +167,7 @@ void indicator_frame(void) {
             /* Fade to black, then deactivate once the fade completes.
              * The board stays dimmed via any_indicator_visible until
              * the indicator is fully deactivated. */
-            if (f) fader_set(f, FADER_LEVEL_INDICATOR, (RGB){0, 0, 0});
+            if (f) fader_set(f, FADER_LEVEL_INDICATOR, (rgb_t){0, 0, 0});
             if (!f || fader_is_done(f)) {
                 indicators[i].active = false;
                 indicators[i].timer  = 0x00;
@@ -177,8 +179,8 @@ void indicator_frame(void) {
             /* Blink between full color and near-black.  Staying above
              * {0,0,0} prevents fall-through to lower priority levels
              * (e.g. caps white bleeding through during the dark phase). */
-            RGB target_color = (indicators[i].times % 2)
-                                 ? indicators[i].rgb : (RGB){1, 1, 1};
+            rgb_t target_color = (indicators[i].times % 2)
+                                 ? indicators[i].rgb : (rgb_t){1, 1, 1};
             if (f) fader_set(f, FADER_LEVEL_INDICATOR, target_color);
         }
     }
@@ -187,14 +189,14 @@ void indicator_frame(void) {
     /* When suppressed, clear all overlay targets so they fade out. */
     if (!layer_requested || any_indicator_showing || suspending) {
         for (uint8_t i = 0; i < fader_count(); i++)
-            fader_set(fader_at(i), FADER_LEVEL_OVERLAY, (RGB){0, 0, 0});
+            fader_set(fader_at(i), FADER_LEVEL_OVERLAY, (rgb_t){0, 0, 0});
     }
 
     /* Caps lock LED — FADER_LEVEL_STATUS tracks caps lock state. */
     {
         bool caps_on = !suspending && wireless_is_connected()
                        && host_keyboard_led_state().caps_lock;
-        fader_set(caps_fader, FADER_LEVEL_STATUS, caps_on ? (RGB){255, 255, 255} : (RGB){0, 0, 0});
+        fader_set(caps_fader, FADER_LEVEL_STATUS, caps_on ? (rgb_t){255, 255, 255} : (rgb_t){0, 0, 0});
     }
 
     /* Board dims when not connected, any indicator is active, or a
@@ -214,7 +216,7 @@ void indicator_frame(void) {
     /* --- 3. Board brightness -------------------------------------------- */
     uint8_t board_val = board_update_fader(board_target, now);
     {
-        HSV hsv = rgb_matrix_get_hsv();
+        hsv_t hsv = rgb_matrix_get_hsv();
         if (hsv.v != board_val) {
             rgb_matrix_sethsv_noeeprom(hsv.h, hsv.s, board_val);
         }

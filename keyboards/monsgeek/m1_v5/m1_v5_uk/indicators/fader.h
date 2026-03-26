@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include "color.h"  /* RGB type */
+#include "color.h"  /* rgb_t type */
 
 /* Set INDICATOR_FADE_MS in config.h. */
 
@@ -22,17 +22,17 @@
  * oscillations (e.g. clear→set) are invisible. */
 typedef struct {
     uint8_t  led;                          /* RGB matrix LED index */
-    RGB      current;                      /* interpolated color   */
-    RGB      origin;                       /* color when fade started */
-    RGB      active;                       /* cached active target from last update */
-    RGB      targets[FADER_NUM_LEVELS];    /* priority stack, 0=lowest */
+    rgb_t      current;                      /* interpolated color   */
+    rgb_t      origin;                       /* color when fade started */
+    rgb_t      active;                       /* cached active target from last update */
+    rgb_t      targets[FADER_NUM_LEVELS];    /* priority stack, 0=lowest */
     uint8_t  min_level;                    /* ignore levels below this */
     uint32_t start_time;                   /* when active target last changed */
 } fader_t;
 
 /* Set a color target at the given priority level.  Takes effect at the
  * next fader_update() call — no immediate side effects. */
-void fader_set(fader_t *f, uint8_t level, RGB color);
+void fader_set(fader_t *f, uint8_t level, rgb_t color);
 
 /* Set min_level (ignore levels below this).  Takes effect at the next
  * fader_update() call. */
@@ -40,7 +40,7 @@ void fader_set_min_level(fader_t *f, uint8_t level);
 
 /* Return the highest non-black target at or above min_level,
  * or {0,0,0} if none. */
-RGB fader_active_target(const fader_t *f);
+rgb_t fader_active_target(const fader_t *f);
 
 /* Advance interpolation toward the active target.  Detects target
  * changes since the last update and starts a new fade if needed.

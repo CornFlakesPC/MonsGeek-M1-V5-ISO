@@ -26,7 +26,7 @@ void wls_indicator_cancel_all(void) {
     }
 }
 
-void wls_indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times) {
+void wls_indicator_set(uint8_t index, rgb_t rgb, uint32_t interval, uint8_t times) {
     for (int i = 0; i < INDICATOR_COUNT; i++) {
         if (!indicators[i].active || indicators[i].blink_cb != wls_indicator_blink_cb)
             continue;

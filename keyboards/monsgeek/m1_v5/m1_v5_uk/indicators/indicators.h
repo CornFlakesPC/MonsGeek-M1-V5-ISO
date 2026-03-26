@@ -12,7 +12,7 @@ typedef struct {
     uint32_t interval;
     uint32_t times;
     fader_t *fader;
-    RGB rgb;
+    rgb_t rgb;
     void (*blink_cb)(uint8_t);
 } indicator_t;
 
@@ -23,10 +23,10 @@ extern indicator_t indicators[INDICATOR_COUNT];
 extern fader_t *caps_fader;
 
 /* Set a generic indicator (no completion callback). */
-void indicator_set(uint8_t index, RGB rgb, uint32_t interval, uint8_t times);
+void indicator_set(uint8_t index, rgb_t rgb, uint32_t interval, uint8_t times);
 
 /* Set an indicator with a completion callback. */
-void indicator_set_internal(uint8_t index, RGB rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t));
+void indicator_set_internal(uint8_t index, rgb_t rgb, uint32_t interval, uint8_t times, void (*cb)(uint8_t));
 
 /* Check whether an indicator is currently active on a given LED index. */
 bool indicator_active_for_led(uint8_t index);
@@ -40,7 +40,7 @@ bool indicators_any_blink_active(void);
 /* Layer overlay — lights up specific LEDs while a layer is active.
  * Colors are set per-LED by the keymap each frame; the indicators
  * module fades them in/out and dims the board while visible. */
-void indicators_set_layer_key(uint8_t led, RGB color);
+void indicators_set_layer_key(uint8_t led, rgb_t color);
 void indicators_clear_layer(void);
 void indicators_show_layer(void);
 void indicators_hide_layer(void);

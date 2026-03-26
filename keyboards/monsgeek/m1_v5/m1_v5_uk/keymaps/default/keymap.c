@@ -178,10 +178,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                     wireless_devs_change(!kb_lock_saved_devs,
                                          kb_lock_saved_devs, false);
                     /* Unlock feedback: brief green flash on arrow cluster. */
-                    indicator_set(3, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* LEFT */
-                    indicator_set(4, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* DOWN */
-                    indicator_set(5, (RGB){0x00, 0xFF, 0x00}, 200, 2);  /* RIGHT */
-                    indicator_set(65, (RGB){0x00, 0xFF, 0x00}, 200, 2); /* UP */
+                    indicator_set(3, (rgb_t){0x00, 0xFF, 0x00}, 200, 2);  /* LEFT */
+                    indicator_set(4, (rgb_t){0x00, 0xFF, 0x00}, 200, 2);  /* DOWN */
+                    indicator_set(5, (rgb_t){0x00, 0xFF, 0x00}, 200, 2);  /* RIGHT */
+                    indicator_set(65, (rgb_t){0x00, 0xFF, 0x00}, 200, 2); /* UP */
                 }
             } else {
                 unlock_pos = (keycode == unlock_seq[0]) ? 1 : 0;
@@ -234,10 +234,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 update_overlay();
                 clear_keyboard();
                 /* Lock feedback: brief red flash on arrow cluster, then LEDs off. */
-                indicator_set(3, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* LEFT */
-                indicator_set(4, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */
-                indicator_set(5, (RGB){0xFF, 0x00, 0x00}, 200, 2);  /* RIGHT */
-                indicator_set(65, (RGB){0xFF, 0x00, 0x00}, 200, 2); /* UP */
+                indicator_set(3, (rgb_t){0xFF, 0x00, 0x00}, 200, 2);  /* LEFT */
+                indicator_set(4, (rgb_t){0xFF, 0x00, 0x00}, 200, 2);  /* DOWN */
+                indicator_set(5, (rgb_t){0xFF, 0x00, 0x00}, 200, 2);  /* RIGHT */
+                indicator_set(65, (rgb_t){0xFF, 0x00, 0x00}, 200, 2); /* UP */
                 /* Save brightness and fade board LEDs to black.
                  * The frame callback auto-disables the engine once all
                  * faders reach zero. */
@@ -296,11 +296,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 user_config.is_mac_mode = !user_config.is_mac_mode;
                 if (user_config.is_mac_mode) {
-                    indicator_set(52, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
+                    indicator_set(52, (rgb_t){0x00, 0xFF, 0x00}, 250, 3);  // green = Mac
                     keymap_config.swap_lalt_lgui = true;
                     keymap_config.swap_ralt_rgui = true;
                 } else {
-                    indicator_set(52, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
+                    indicator_set(52, (rgb_t){0xFF, 0x00, 0x00}, 250, 3);  // red = Win
                     keymap_config.swap_lalt_lgui = false;
                     keymap_config.swap_ralt_rgui = false;
                 }
@@ -312,9 +312,9 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 // nkro hasn't been toggled yet, so !nkro is the state after toggle
                 if (!keymap_config.nkro) {
-                    indicator_set(71, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = NKRO on
+                    indicator_set(71, (rgb_t){0x00, 0xFF, 0x00}, 250, 3);  // green = NKRO on
                 } else {
-                    indicator_set(71, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = NKRO off
+                    indicator_set(71, (rgb_t){0xFF, 0x00, 0x00}, 250, 3);  // red = NKRO off
                 }
             }
             return true;
@@ -324,9 +324,9 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 // no_gui hasn't been toggled yet, so !no_gui is the state after toggle
                 if (keymap_config.no_gui) {
-                    indicator_set(80, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = Win key active
+                    indicator_set(80, (rgb_t){0x00, 0xFF, 0x00}, 250, 3);  // green = Win key active
                 } else {
-                    indicator_set(80, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = Win key locked
+                    indicator_set(80, (rgb_t){0xFF, 0x00, 0x00}, 250, 3);  // red = Win key locked
                 }
             }
             return true;
@@ -346,9 +346,9 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             if (record->event.pressed) {
                 user_config.dir_flag = !user_config.dir_flag;
                 if (user_config.dir_flag) {
-                    indicator_set(57, (RGB){0x00, 0xFF, 0x00}, 250, 3);  // green = on
+                    indicator_set(57, (rgb_t){0x00, 0xFF, 0x00}, 250, 3);  // green = on
                 } else {
-                    indicator_set(57, (RGB){0xFF, 0x00, 0x00}, 250, 3);  // red = off
+                    indicator_set(57, (rgb_t){0xFF, 0x00, 0x00}, 250, 3);  // red = off
                 }
                 user_config_write();
             }
@@ -487,8 +487,8 @@ void keyboard_post_init_user(void) {
 layer_state_t layer_state_set_user(layer_state_t state) {
     if (layer_state_cmp(state, XTRA)) {
         /* Entering XTRA: set persistent red indicators for dangerous keys. */
-        indicator_set(XTRA_LED_BOOT,  (RGB){0xFF, 0x00, 0x00}, 0, 1);
-        indicator_set(XTRA_LED_EECLR, (RGB){0xFF, 0x00, 0x00}, 0, 1);
+        indicator_set(XTRA_LED_BOOT,  (rgb_t){0xFF, 0x00, 0x00}, 0, 1);
+        indicator_set(XTRA_LED_EECLR, (rgb_t){0xFF, 0x00, 0x00}, 0, 1);
     } else {
         /* Leaving XTRA: fade out by setting times=0. */
         for (int i = 0; i < INDICATOR_COUNT; i++) {
@@ -525,7 +525,7 @@ bool reset_settings_user(void) {
 #define FN_CLR_OFF      0xFF, 0x00, 0x00  /* red: toggle is OFF */
 
 static void fn_set(uint8_t led, uint8_t r, uint8_t g, uint8_t b) {
-    indicators_set_layer_key(led, (RGB){r, g, b});
+    indicators_set_layer_key(led, (rgb_t){r, g, b});
 }
 
 static void fn_toggle(uint8_t led, bool state) {
