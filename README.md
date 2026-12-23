@@ -1,3 +1,14 @@
+# MonsGeek M1 V5 VIA ISO
+
+[![ISO build](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/actions/workflows/m1-v5-iso.yml/badge.svg?branch=twelho)](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/actions/workflows/m1-v5-iso.yml)
+[Builds](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/actions/workflows/m1-v5-iso.yml) · [Test releases](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/releases) · [Anleitung auf Deutsch](M1-V5-ISO.md)
+
+Unofficial QMK builds for the **M1 V5 VIA ISO** with USB ID `342D:E4C2`. The initial build uses [twelho's source at efed3c2](https://github.com/twelho/qmk_firmware/commit/efed3c2aa1a01cafbb184c42be34e0cb71cead36) unchanged. The ISO target is named `m1_v5_uk`. It uses per-key eager debouncing at **10 ms**. The earlier 5 ms setting in the upstream notes below is historical.
+
+**Experimental.** No hardware validation yet. A successful build does not establish that it fixes duplicate keystrokes over 2.4 GHz. Before flashing, save the VIA layout and obtain the [original ISO firmware](https://www.monsgeek.com/faq/how-to-fix-double-tapping-issue-on-m1-v5-via-keyboard/). Do not use this build for ANSI, TMR or the non-VIA edition. The receiver firmware stays unchanged.
+
+---
+
 # twelho's QMK for Monsgeek M1 V5 VIA (UK ISO)
 
 Custom QMK firmware for the **Monsgeek M1 V5 VIA** wireless mechanical keyboard (WB32FQ95RCT6 MCU, tri-mode BT5.0/2.4GHz/USB). This fork merges the original vendor code as well as improvements from multiple contributors on top of QMK master, then significantly rewrites both the RGB system and the wireless/sleep logic.

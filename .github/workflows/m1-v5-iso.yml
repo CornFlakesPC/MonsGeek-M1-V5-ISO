@@ -1,0 +1,98 @@
+name: M1 V5 VIA ISO
+
+on:
+  push:
+    branches: [twelho]
+    tags: ['m1-v5-iso-v*']
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        type: boolean
+        description: Publish a test build on GitHub Releases
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'CornFlakesPC/MonsGeek-M1-V5-ISO'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Check hardware target
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          board = pathlib.Path('keyboards/monsgeek/m1_v5/m1_v5_uk')
+          conf = json.loads((board / 'keyboard.json').read_text())
+          usb = conf['usb']
+          if (int(usb['vid'], 16), int(usb['pid'], 16)) != (0x342d, 0xe4c2):
+              raise SystemExit('Unexpected USB identifiers')
+          if conf['processor'] != 'WB32FQ95' or conf['bootloader'] != 'wb32-dfu':
+              raise SystemExit('Unexpected MCU or bootloader')
+          keys = {tuple(key['matrix']) for key in conf['layouts']['LAYOUT']['layout']}
+          expected = {(r, c) for r in range(6) for c in range(15)}
+          expected -= {(2, 13), (5, 3), (5, 4), (5, 5), (5, 7), (5, 8)}
+          if keys != expected or len(conf['layouts']['LAYOUT']['layout']) != 84:
+              raise SystemExit('Unexpected ISO matrix')
+          print('M1 V5 VIA ISO, 342D:E4C2, debounce', conf['debounce'], 'ms')
+          PY
+      - name: Compile ISO default with QMK
+        run: |
+          set -euo pipefail
+          image=ghcr.io/qmk/qmk_cli:latest
+          docker pull "$image"
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/qmk_firmware" -w /qmk_firmware "$digest" \
+            make -j2 monsgeek/m1_v5/m1_v5_uk:default
+          bin=monsgeek_m1_v5_m1_v5_uk_default.bin
+          test -s "$bin"
+          test "$(stat -c %s "$bin")" -le 262144
+          mkdir -p dist
+          cp "$bin" dist/MonsGeek-M1-V5-VIA-ISO.bin
+          printf 'Source: %s\nQMK image: %s\nTarget: monsgeek/m1_v5/m1_v5_uk:default\n' \
+            "$GITHUB_SHA" "$digest" > dist/build-info.txt
+          git submodule status >> dist/build-info.txt
+          cd dist
+          sha256sum MonsGeek-M1-V5-VIA-ISO.bin | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: MonsGeek-M1-V5-VIA-ISO
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/m1-v5-iso-v')) ||
+      (github.ref == 'refs/heads/twelho' && github.event_name == 'workflow_dispatch' && inputs.prerelease)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: MonsGeek-M1-V5-VIA-ISO
+          path: dist
+      - name: Verify and publish experimental ISO firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            tag="m1-v5-iso-test-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:8}"
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --title "M1 V5 VIA ISO · $tag" \
+            --notes "Experimental firmware for M1 V5 VIA ISO (342D:E4C2) only. No hardware validation. Back up VIA and get the stock ISO firmware before flashing. [Recovery and keymap](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/M1-V5-ISO.md)" \
+            MonsGeek-M1-V5-VIA-ISO.bin SHA256SUMS.txt build-info.txt
