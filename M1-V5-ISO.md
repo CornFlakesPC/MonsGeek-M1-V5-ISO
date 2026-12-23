@@ -49,7 +49,7 @@ Vor und nach dem Wechsel mit gleicher Empfängerposition und demselben Text test
 
 - Der Workflow baut nur `monsgeek/m1_v5/m1_v5_uk:default`. Die geerbten QMK-Workflows liegen in `.github/upstream-workflows/`.
 - Bei einem Push auf `twelho` oder über **Run workflow** entsteht ein Build-Artefakt mit Firmware, SHA-256 und Build-Informationen. Falls Actions im neuen Fork deaktiviert ist, muss der Eigentümer sie einmal freischalten.
-- Für einen Test-Release auf `twelho` bei **Run workflow** die Option **Publish a test build on GitHub Releases** aktivieren. Auch ein gepushter Tag nach dem Muster `m1-v5-iso-v*` erzeugt einen Pre-Release.
+- Für einen Test-Release auf `twelho` bei **Run workflow** die Option **Publish a test build on GitHub Releases** aktivieren. Weitere Auslöser für einen Pre-Release sind ein Tag nach dem Muster `m1-v5-iso-v*` oder ein Push auf `twelho`, dessen letzter Commit mit `release(iso): ` beginnt.
 - Lokal mit Docker und einem Klon mit Submodulen im Repository-Stamm ausführen.
 
 ```bash

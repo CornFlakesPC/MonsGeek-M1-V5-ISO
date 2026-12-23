@@ -45,19 +45,18 @@ jobs:
       - name: Compile ISO default with QMK
         run: |
           set -euo pipefail
-          image=ghcr.io/qmk/qmk_cli:latest
+          image=ghcr.io/qmk/qmk_cli@sha256:b7d7fa8fb4432b569931de5ad59098cb788f440ed61a62c5126746b71aee0f4a
           docker pull "$image"
-          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$PWD:/qmk_firmware" -w /qmk_firmware "$digest" \
-            make -j2 monsgeek/m1_v5/m1_v5_uk:default
+            -v "$PWD:/qmk_firmware" -w /qmk_firmware "$image" \
+            make -j2 QMK_USERSPACE= monsgeek/m1_v5/m1_v5_uk:default
           bin=monsgeek_m1_v5_m1_v5_uk_default.bin
           test -s "$bin"
           test "$(stat -c %s "$bin")" -le 262144
           mkdir -p dist
           cp "$bin" dist/MonsGeek-M1-V5-VIA-ISO.bin
           printf 'Source: %s\nQMK image: %s\nTarget: monsgeek/m1_v5/m1_v5_uk:default\n' \
-            "$GITHUB_SHA" "$digest" > dist/build-info.txt
+            "$GITHUB_SHA" "$image" > dist/build-info.txt
           git submodule status >> dist/build-info.txt
           cd dist
           sha256sum MonsGeek-M1-V5-VIA-ISO.bin | tee SHA256SUMS.txt
@@ -71,6 +70,7 @@ jobs:
     needs: build
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/m1-v5-iso-v')) ||
+      (github.ref == 'refs/heads/twelho' && github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release(iso): ')) ||
       (github.ref == 'refs/heads/twelho' && github.event_name == 'workflow_dispatch' && inputs.prerelease)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
