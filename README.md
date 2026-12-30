@@ -3,9 +3,9 @@
 [![ISO build](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/actions/workflows/m1-v5-iso.yml/badge.svg?branch=twelho)](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/actions/workflows/m1-v5-iso.yml)
 [Builds](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/actions/workflows/m1-v5-iso.yml) · [Test releases](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/releases) · [Anleitung auf Deutsch](M1-V5-ISO.md)
 
-Unofficial QMK builds for the **M1 V5 VIA ISO** with USB ID `342D:E4C2`. The initial build uses [twelho's source at efed3c2](https://github.com/twelho/qmk_firmware/commit/efed3c2aa1a01cafbb184c42be34e0cb71cead36) unchanged. The ISO target is named `m1_v5_uk`. It uses per-key eager debouncing at **10 ms**. The earlier 5 ms setting in the upstream notes below is historical.
+Unofficial QMK builds for the **M1 V5 VIA ISO** with USB ID `342D:E4C2`. The initial build uses [twelho's source at efed3c2](https://github.com/twelho/qmk_firmware/commit/efed3c2aa1a01cafbb184c42be34e0cb71cead36) unchanged. The ISO target is named `m1_v5_uk`. The [first test release](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/releases/tag/m1-v5-iso-test-2-a1e13b63) used 10 ms symmetric eager debouncing. The second test release uses **15 ms asymmetric per-key debouncing** (`asym_eager_defer_pk`). A press registers immediately. Release requires a stable open contact, so very fast taps on the same key can merge. The 5 ms setting in the upstream notes below is historical.
 
-**Experimental.** No hardware validation yet. A successful build does not establish that it fixes duplicate keystrokes over 2.4 GHz. Before flashing, save the VIA layout and obtain the [original ISO firmware](https://www.monsgeek.com/faq/how-to-fix-double-tapping-issue-on-m1-v5-via-keyboard/). Do not use this build for ANSI, TMR or the non-VIA edition. The receiver firmware stays unchanged.
+**Experimental.** No hardware validation yet. A successful build does not establish that it fixes duplicate keystrokes over USB or 2.4 GHz. Before flashing, save the VIA layout and obtain the [original ISO firmware](https://www.monsgeek.com/faq/how-to-fix-double-tapping-issue-on-m1-v5-via-keyboard/). Do not use this build for ANSI, TMR or the non-VIA edition. The receiver firmware stays unchanged.
 
 ---
 

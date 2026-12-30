@@ -4,7 +4,7 @@
 MCU_LDSCRIPT = WB32FQ95xC
 OPT_DEFS += -DWB32FQ95xC
 
-DEBOUNCE_TYPE = sym_eager_pk
+DEBOUNCE_TYPE = asym_eager_defer_pk
 
 SRC += indicators/fader.c \
        indicators/board.c \

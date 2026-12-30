@@ -1,6 +1,8 @@
 # MonsGeek M1 V5 VIA ISO · Test und Wiederherstellung
 
-Der erste Build übernimmt [twelhos Firmware](https://github.com/twelho/qmk_firmware/tree/efed3c2aa1a01cafbb184c42be34e0cb71cead36) unverändert. Ziel ist ein Vergleich der Doppeleingaben im 2,4-GHz-Betrieb. Ob sich das Verhalten verbessert, muss sich am Gerät zeigen. Der Empfänger bekommt kein Update.
+Der zweite Test-Build verwendet `asym_eager_defer_pk` mit **15 ms pro Taste**. Ein Tastendruck wird sofort gemeldet. Die Firmware bestätigt das Loslassen erst, wenn der Kontakt stabil offen bleibt. Das kann kurze Unterbrechungen filtern, aber auch sehr schnelle Anschläge derselben Taste zusammenfassen. Die Funksteuerung und die Standardbelegung bleiben unverändert.
+
+Für die Rückkehr zum [ersten Test-Build mit 10 ms](https://github.com/CornFlakesPC/MonsGeek-M1-V5-ISO/releases/tag/m1-v5-iso-test-2-a1e13b63) die dortige Firmware samt Prüfsumme in einen eigenen Ordner laden. Die Dateien beider Releases heißen gleich. Zum Wechsel die unten beschriebenen Schritte mit der jeweils gewünschten Datei ausführen. Die Firmware des Empfängers bleibt unverändert.
 
 ## Vor dem Flashen
 
@@ -41,9 +43,9 @@ Die Angaben beziehen sich auf die [Standardbelegung](keyboards/monsgeek/m1_v5/m1
 
 **Achtung:** Fn + AltGr + rechte Strg-Taste + Entf löscht die gespeicherten Einstellungen.
 
-## Vergleich im Funkbetrieb
+## Vergleich über USB und 2,4 GHz
 
-Vor und nach dem Wechsel mit gleicher Empfängerposition und demselben Text testen. Jeweils die Dauer, betroffene Tasten und ungewollte Wiederholungen festhalten. Schnelles Tippen und die ersten Anschläge nach einer Ruhephase getrennt betrachten. USB dient als Gegenprobe. Für einen Fehlerbericht genügen die Build-ID aus `build-info.txt` und das beobachtete Verhalten.
+Vor und nach dem Wechsel mit gleicher Empfängerposition und demselben Text testen. Jeweils die Dauer, betroffene Tasten und ungewollte Wiederholungen festhalten. Schnelles Tippen und die ersten Anschläge nach einer Ruhephase getrennt betrachten. Beide Verbindungsarten getrennt testen. Auch beabsichtigte Doppelbuchstaben und schnelle Richtungswechsel im Spiel prüfen. Falls der Drehregler nach dem Flashen wieder stummschaltet, in VIA auf Ebene 0 für „Press Encoder“ den Keycode `KC_MPLY` für Play/Pause einstellen. Für einen Fehlerbericht genügen die Build-ID aus `build-info.txt` und das beobachtete Verhalten.
 
 ## Build und Veröffentlichung
 
